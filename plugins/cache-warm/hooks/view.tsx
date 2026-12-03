@@ -29,7 +29,7 @@ function header(E: TermEls, vm: ViewModel, chevron: RenderElement | null, tail: 
   const { Box, Text } = E
   return (
     <Box key="header" flexDirection="row" columnGap={1}>
-      <Text color={vm.tone}>{vm.isPinging ? '↻' : vm.glyph}</Text>
+      <Text color={vm.tone}>{vm.glyph}</Text>
       <Box flexShrink={1} minWidth={0}>
         <Text wrap="truncate">
           <Text bold>Cache</Text>

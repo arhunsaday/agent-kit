@@ -17,7 +17,7 @@ export const STATE_TONE: Record<CacheState, Tone> = {
   empty: 'inactive',
 }
 export const STATE_LABEL: Record<CacheState, string> = { warm: 'Warm', cooling: 'Cooling', cold: 'Cold', empty: 'Empty' }
-export const STATE_GLYPH: Record<CacheState, string> = { warm: '♨', cooling: '♨', cold: '❄', empty: '○' }
+export const STATE_GLYPH: Record<CacheState, string> = { warm: '●', cooling: '●', cold: '●', empty: '○' }
 
 // Input prices relative to an uncached token: a cache read is a tenth (a
 // fortieth on Claude Fable 5.1), a write 1.25× for the 5-minute TTL and 2× for the hour.

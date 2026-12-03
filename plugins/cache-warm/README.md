@@ -7,7 +7,7 @@ It starts folded to one line; the chevron or `/cache-warm-collapse` opens it.
 Terminal, expanded:
 
 ```
-♨ Cache · Warm · 42m left of 1h                                        ▾
+● Cache · Warm · 42m left of 1h                                        ▾
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────────────────
 Last reply 96% hit · 482k read · 3.1k written
 Session    91% hit · 12M read · input −78%
@@ -27,7 +27,7 @@ Cooling (the last quarter of the TTL):
 Collapsed:
 
 ```
-♨ Cache · Warm · 42m left of 1h ━━━━━━━━━─── 96% hit                    ▸
+● Cache · Warm · 42m left of 1h ━━━━━━━━━─── 96% hit                    ▸
 ```
 
 ## What it shows
