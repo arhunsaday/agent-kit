@@ -58,7 +58,7 @@ export function band(E: Els, m: Model, isDesktop: boolean, a: Actions): RenderEl
       {chevron}
     </Box>
   )
-  if (m.isCollapsed) return <Box key="context-diet">{header}</Box>
+  if (m.isCollapsed) return <Box key="context-diet" flexDirection="column">{header}</Box>
 
   return (
     <Box key="context-diet" flexDirection="column" rowGap={1}>

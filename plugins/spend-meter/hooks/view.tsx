@@ -79,7 +79,7 @@ export function band(E: Els, m: Model, width: number, isDesktop: boolean, a: Act
       {chevron}
     </Box>
   )
-  if (m.isCollapsed) return <Box key="spend-meter">{header}</Box>
+  if (m.isCollapsed) return <Box key="spend-meter" flexDirection="column">{header}</Box>
 
   const b = bar(f ?? 0, Math.max(10, Math.min(25, width - 24)))
   const Svg = isDesktop ? (E as unknown as { Svg: DeskSvg }).Svg : null

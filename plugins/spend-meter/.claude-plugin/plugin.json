@@ -1,6 +1,6 @@
 {
   "name": "spend-meter",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Session and per-turn cost above the prompt with a budget bar, a toast at 80% and a confirmation before the next prompt at 100%; collapses to one line.",
   "author": {
     "name": "Arhun Saday",
