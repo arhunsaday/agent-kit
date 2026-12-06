@@ -1,6 +1,6 @@
 {
   "name": "context-diet",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Flags big tool results and files read three or more times, and suggests /compact when the context passes a threshold (60% by default); a band lists the top offenders.",
   "author": {
     "name": "Arhun Saday",

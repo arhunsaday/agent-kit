@@ -69,9 +69,9 @@ export function renderBand(
   if (isCollapsed) {
     return (
       <Box key="where-am-i" flexDirection="row" columnGap={1}>
+        <Text color="suggestion">{'◆'}</Text>
         <Box flexGrow={1} flexShrink={1} minWidth={0}>
           <Text wrap="truncate-end">
-            <Text color="suggestion">{'◆ '}</Text>
             <Text bold dimColor={isProvisional}>{goal}</Text>
             {doing ? <Text dimColor>{' · '}</Text> : null}
             {doing ? status : null}
@@ -103,10 +103,10 @@ export function renderBand(
     <Box key="where-am-i" flexDirection="column">
       {row(
         'goal',
-        <Text>
-          <Text color="suggestion">{'◆ '}</Text>
+        <Box flexDirection="row" columnGap={1}>
+          <Text color="suggestion">{'◆'}</Text>
           <Text bold>Goal</Text>
-        </Text>,
+        </Box>,
         <Text bold={!isProvisional} dimColor={isProvisional} wrap="truncate-end">
           {goal}
         </Text>,

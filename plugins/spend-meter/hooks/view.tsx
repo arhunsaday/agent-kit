@@ -68,9 +68,9 @@ export function band(E: Els, m: Model, width: number, isDesktop: boolean, a: Act
 
   const header = (
     <Box flexDirection="row" columnGap={1}>
+      <Text color={m.held ? 'error' : color}>{m.held ? '⚠' : '$'}</Text>
       <Box flexGrow={1} flexShrink={1} minWidth={0}>
         <Text wrap="truncate-end">
-          <Text color={m.held ? 'error' : color}>{m.held ? '⚠ ' : '$ '}</Text>
           <Text bold>{m.held ? 'Budget reached' : 'Spend'}</Text>
           <Text dimColor>{` · ${fmtUsd(m.spentUsd)} session · ${fmtUsd(m.turnUsd)} last turn`}</Text>
           {m.isCollapsed && pct ? <Text dimColor>{` · ${pct}`}</Text> : null}

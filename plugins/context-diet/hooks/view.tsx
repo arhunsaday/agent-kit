@@ -46,9 +46,9 @@ export function band(E: Els, m: Model, isDesktop: boolean, a: Actions): RenderEl
 
   const header = (
     <Box flexDirection="row" columnGap={1}>
+      <Text color={color}>{'◐'}</Text>
       <Box flexGrow={1} flexShrink={1} minWidth={0}>
         <Text wrap="truncate-end">
-          <Text color={color}>{'◐ '}</Text>
           <Text bold>Context diet</Text>
           <Text dimColor>
             {`${m.percent === null ? '' : ` · ${m.percent}% of the window`}${n ? ` · ${n} offender${n === 1 ? '' : 's'}` : ''}${isOver ? ` · over ${m.threshold}%` : ''}`}
@@ -65,11 +65,15 @@ export function band(E: Els, m: Model, isDesktop: boolean, a: Actions): RenderEl
       <Box flexDirection="column">
         {header}
         {m.offenders.map(o => (
-          <Text wrap="truncate-end">
-            <Text color="warning">{'▪ '}</Text>
-            <Text>{o.label}</Text>
-            <Text dimColor>{` · ${o.detail}`}</Text>
-          </Text>
+          <Box flexDirection="row" columnGap={1}>
+            <Text color="warning">{'▪'}</Text>
+            <Box flexShrink={1} minWidth={0}>
+              <Text wrap="truncate-end">
+                <Text>{o.label}</Text>
+                <Text dimColor>{` · ${o.detail}`}</Text>
+              </Text>
+            </Box>
+          </Box>
         ))}
       </Box>
       {isOver ? (
