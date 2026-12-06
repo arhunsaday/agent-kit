@@ -72,16 +72,21 @@ async function start($: Engine, on: any) {
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true })
 }
 
+const openBand = async ($: Engine) => {
+  await run($, 'context-diet-collapse')
+}
+
 const mount = ($: Engine) => $.ui.mount({ plugin: 'context-diet', surface: 'terminal', component: 'AbovePrompt', props: BAND } as never)
 
 describe('the band', () => {
-  test('a big result is toasted and listed; a small one is ignored', async ($, on) => {
+  test('a big result is listed without a toast; a small one is ignored', async ($, on) => {
     await start($, on)
     sizes['npm test'] = 80_000 // 20k tokens
     await $.tool.call({ tool: 'Bash', command: 'ls' } as any)
     expect(await (await mount($)).find({ type: 'Text', text: /Context diet/ })).toBeUndefined()
     await $.tool.call({ tool: 'Bash', command: 'npm test' } as any)
-    expect(toasts.join()).toMatch(/Big tool result: Bash npm test \(~20k tokens\)/)
+    expect(toasts).toEqual([])
+    await openBand($)
     const ui = await mount($)
     expect(await ui.find({ type: 'Text', text: /1 offender/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /Bash · ~20k tokens/ })).toBeDefined()
@@ -90,10 +95,11 @@ describe('the band', () => {
     expect(JSON.stringify(await run($, 'context-diet'))).toContain('npm test')
   })
 
-  test('the third read of a file is flagged', async ($, on) => {
+  test('the third read of a file is listed without a toast', async ($, on) => {
     await start($, on)
     for (let i = 0; i < 3; i++) await $.tool.call({ tool: 'Read', file_path: '/src/a.ts' } as any)
-    expect(toasts.join()).toMatch(/\/src\/a\.ts has been read 3 times/)
+    expect(toasts).toEqual([])
+    await openBand($)
     const ui = await mount($)
     expect(await ui.find({ type: 'Text', text: /read 3×/ })).toBeDefined()
     await ui.unmount()
@@ -105,7 +111,8 @@ describe('the band', () => {
     await $.tool.call({ tool: 'Bash', command: 'big' } as any)
     percent = 64
     await $.session.measure({ context: { window: 1000, tokens: 640, percent }, rateLimits: [], changed: ['context'] } as never)
-    expect(toasts.join()).toMatch(/Context is 64% full/)
+    expect(toasts).toEqual([])
+    await openBand($)
     const ui = await mount($)
     expect(await ui.find({ type: 'Text', text: /over 60%/ })).toBeDefined()
     await ui.press({ key: 'compact' })
@@ -116,19 +123,19 @@ describe('the band', () => {
     await after.unmount()
   })
 
-  test('the chevron folds the band', async ($, on) => {
+  test('the band starts folded and the chevron opens it', async ($, on) => {
     await start($, on)
     sizes['big'] = 100_000
     await $.tool.call({ tool: 'Bash', command: 'big' } as any)
-    const ui = await mount($)
-    expect(await ui.find({ type: 'Text', text: /Bash · ~25k/ })).toBeDefined()
-    await ui.press({ key: 'collapse' })
-    await wait(20)
-    await ui.unmount()
     const folded = await mount($)
     expect(await folded.find({ type: 'Text', text: /Bash · ~25k/ })).toBeUndefined()
     expect(await folded.find({ type: 'Text', text: /1 offender/ })).toBeDefined()
+    await folded.press({ key: 'collapse' })
+    await wait(20)
     await folded.unmount()
-    expect(JSON.stringify(await run($, 'context-diet-collapse'))).toContain('expanded')
+    const ui = await mount($)
+    expect(await ui.find({ type: 'Text', text: /Bash · ~25k/ })).toBeDefined()
+    await ui.unmount()
+    expect(JSON.stringify(await run($, 'context-diet-collapse'))).toContain('collapsed')
   })
 })

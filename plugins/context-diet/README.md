@@ -3,18 +3,18 @@
 Context fills up on a few big things: a test run that printed 20k tokens, the same file read five times. This mod watches the tool calls of the session, lists those, and suggests `/compact` once the window passes a threshold.
 
 ```
-◆ Context diet · 64% of the window · 3 offenders · over 60%       ▾
-● src/api/routes.ts · read 4× · ~14k tokens
-● npm test · Bash · ~12k tokens
-● https://docs.example.com/guide · WebFetch · ~9.1k tokens
+◐ Context diet · 64% of the window · 3 offenders · over 60%       ▾
+▪ src/api/routes.ts · read 4× · ~14k tokens
+▪ npm test · Bash · ~12k tokens
+▪ https://docs.example.com/guide · WebFetch · ~9.1k tokens
 
 [ Compact ]
 ```
 
-- A **big tool result** (over 8000 tokens by default) gets a toast and a line in the band.
-- A **file read 3 or more times** gets a toast on the third read and a line in the band.
-- Past the **threshold** (60% of the window by default) a toast says so and the band shows **Compact**, which runs `/compact`. After a compaction, the list starts over.
-- The chevron, or `/context-diet-collapse`, folds the band to one line. The choice is kept across sessions.
+- A **big tool result** (over 8000 tokens by default) gets a line in the band.
+- A **file read 3 or more times** gets a line in the band.
+- Past the **threshold** (60% of the window by default) the band shows **Compact**, which runs `/compact`. After a compaction, the list starts over.
+- No notifications: the band is the only signal. It starts folded to one line; the chevron, or `/context-diet-collapse`, opens it. The choice is kept across sessions.
 
 ## Install
 
