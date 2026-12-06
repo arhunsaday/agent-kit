@@ -23,8 +23,8 @@ describe('figures', () => {
   })
 
   test('the bar fills and clamps', () => {
-    expect(bar(0.5, 10)).toEqual({ filled: '█████', empty: '░░░░░' })
-    expect(bar(2, 4).filled).toBe('████')
+    expect(bar(0.5, 10)).toEqual({ filled: '━━━━━', empty: '─────' })
+    expect(bar(2, 4).filled).toBe('━━━━')
     expect(bar(-1, 4).filled).toBe('')
   })
 
@@ -112,12 +112,12 @@ describe('the meter', () => {
     await start($, on)
     await turn($, 1)
     const ui = await $.ui.mount({ plugin: 'spend-meter', surface: 'terminal', component: 'AbovePrompt', props: BAND })
-    expect(await ui.find({ type: 'Text', text: /budget/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^Budget$/ })).toBeDefined()
     await ui.press({ key: 'collapse' })
     await wait(20)
     await ui.unmount()
     const again = await $.ui.mount({ plugin: 'spend-meter', surface: 'terminal', component: 'AbovePrompt', props: BAND })
-    expect(await again.find({ type: 'Text', text: /budget {2}/ })).toBeUndefined()
+    expect(await again.find({ type: 'Text', text: /^Budget$/ })).toBeUndefined()
     expect(await again.find({ type: 'Text', text: /20% of \$5\.00/ })).toBeDefined()
     await again.unmount()
     expect(JSON.stringify(await run($, 'spend-meter-collapse'))).toContain('expanded')

@@ -199,6 +199,7 @@ export const register: Register = (on, options) => {
       E as Parameters<typeof band>[0],
       { spentUsd, turnUsd, turns, budgetUsd, held, isCollapsed },
       e.props.bodyColumns,
+      e.surface !== 'terminal',
       {
         toggle: () => {
           void (async () => {

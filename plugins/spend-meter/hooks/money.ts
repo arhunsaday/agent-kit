@@ -17,10 +17,10 @@ export const levelOf = (f: number | null): Level => (f === null ? 'ok' : f >= 1 
 
 export const LEVEL_COLOR: Record<Level, 'success' | 'warning' | 'error'> = { ok: 'success', near: 'warning', over: 'error' }
 
-/** A bar `width` cells wide: filled cells and empty ones. */
+/** A bar `width` cells wide, drawn as plan-progress draws its own: heavy filled cells, light empty ones. */
 export function bar(f: number, width: number): { filled: string; empty: string } {
   const n = Math.max(0, Math.min(width, Math.round(Math.max(0, f) * width)))
-  return { filled: '█'.repeat(n), empty: '░'.repeat(width - n) }
+  return { filled: '━'.repeat(n), empty: '─'.repeat(width - n) }
 }
 
 /** Which threshold a move from `before` to `after` (as fractions) crossed: 80% once, 100% once. */

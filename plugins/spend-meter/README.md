@@ -4,7 +4,7 @@ What this session has cost, and what the last turn cost, above the prompt, again
 
 ```
 $ Spend · $3.91 session · $0.18 last turn                  ▾
-budget  ████████████████░░░░ 78% of $5.00
+Budget ━━━━━━━━━━━━━━━━──── 78% of $5.00
 ```
 
 - **80%** of the budget: a toast, once.
