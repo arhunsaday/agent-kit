@@ -1,6 +1,6 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-import { clip, describe as label, isTrivial, parseRecap } from '../hooks/recap'
+import { clip, describe as label, isTrivial, parseRecap, plain } from '../hooks/recap'
 
 const band = (isWorking = false) => ({
   component: 'AbovePrompt' as const,
@@ -51,6 +51,13 @@ describe('helpers', () => {
     expect(parseRecap(RECAP)).toEqual({ goal: 'Ship 3 mods', now: 'built Where Am I', waiting: 'you to test it', next: 'Rulebook Guard' })
     expect(parseRecap('no json')).toBeNull()
     expect(clip('a '.repeat(60)).length).toBeLessThanOrEqual(70)
+  })
+
+  test('drops host-added tagged blocks from what the person wrote', () => {
+    expect(plain('fix the bug\n<system-reminder>\nCodebase rules\n</system-reminder>')).toBe('fix the bug')
+    expect(plain('<system-reminder>only this</system-reminder>')).toBe('')
+    expect(plain('ship it <system-reminder>cut off')).toBe('ship it')
+    expect(plain('use the <system-reminder> tag in docs')).toBe('use the')
   })
 
   test('skips the model on a short turn with no tools, once a recap exists', () => {

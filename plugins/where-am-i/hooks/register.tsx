@@ -5,10 +5,10 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { WhereRecap } from '../types'
-import { describe, isTrivial, LONG_SYSTEM, parseRecap, SUMMARY_SYSTEM } from './recap'
+import { describe, isTrivial, LONG_SYSTEM, parseRecap, plain, SUMMARY_SYSTEM } from './recap'
 import { renderBand } from './view'
 
-export { clip, describe, isTrivial, parseRecap } from './recap'
+export { clip, describe, isTrivial, parseRecap, plain } from './recap'
 
 const MODEL = 'haiku'
 const MAX_LOG = 20
@@ -61,7 +61,8 @@ async function longRecap($: EngineInterface, said: string, log: string[]) {
     system: LONG_SYSTEM,
     prompt: [
       `<transcript>\n${messages
-        .filter(m => m.text.trim() !== '')
+        .map(m => ({ role: m.role, text: plain(m.text) }))
+        .filter(m => m.text !== '')
         .map(m => `[${m.role === 'user' ? 'person' : 'assistant'}] ${m.text.slice(0, 800)}`)
         .join('\n')}\n</transcript>`,
       `Latest message: ${said}`,
@@ -90,9 +91,9 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    said = e.text.slice(0, 1500)
+    said = plain(e.text).slice(0, 1500)
     log = []
-    if (!said.startsWith('/')) {
+    if (said !== '' && !said.startsWith('/')) {
       await update($, prompt, () => said)
       await update($, live, () => 'reading your message')
       if ((await read($, since)) === null) {

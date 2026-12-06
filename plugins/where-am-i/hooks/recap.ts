@@ -20,6 +20,14 @@ export function describe(e: Record<string, unknown>): string {
   return `using ${tool}`
 }
 
+/** What the person wrote: the host appends <system-reminder> and other tagged blocks to a message, which are not theirs. */
+export function plain(text: string): string {
+  return text
+    .replace(/<(system-reminder|task-notification)>[\s\S]*?<\/\1>/g, '')
+    .replace(/<(system-reminder|task-notification)>[\s\S]*$/, '')
+    .trim()
+}
+
 /** At most `max` characters, one sentence, cut at a word: the model does not always keep to the limit. */
 export function clip(text: string, max = 70): string {
   const first = (text.split(/(?<=[.!?])\s/)[0] ?? text).split('\n')[0]!.trim()
