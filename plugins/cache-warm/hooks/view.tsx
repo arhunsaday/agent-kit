@@ -241,7 +241,7 @@ export function renderDesktop(E: DeskEls, vm: ViewModel, columns: number, action
   if (isCollapsed || vm.state === 'empty') {
     const tail =
       vm.state === 'empty' ? null : (
-        <Box flexDirection="row" columnGap={1} alignItems="center" flexShrink={0}>
+        <Box flexDirection="row" columnGap={1} alignItems="center" flexShrink={0} height={1}>
           {bar('bar-mini', 96)}
           {vm.lastHit === null ? null : <T.Text dimColor>{`${pct(vm.lastHit)} hit`}</T.Text>}
         </Box>
