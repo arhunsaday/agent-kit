@@ -19,16 +19,8 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || !(await read($, isOpen))) return next(e)
-    const { Box, Text } = $.ui.resolve(e)
-    const below = await next(e)
-    const mine = <Text dimColor>example-mod is running</Text>
-    return below ? (
-      <Box flexDirection="column">
-        {mine}
-        {below}
-      </Box>
-    ) : (
-      mine
-    )
+    const { Text } = $.ui.resolve(e)
+    // Claude Code asks each plugin for its own row and stacks the rows itself, so the band is the whole answer.
+    return <Text dimColor>example-mod is running</Text>
   })
 }
