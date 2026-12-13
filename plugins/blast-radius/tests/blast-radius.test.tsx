@@ -4,10 +4,12 @@ import { classify, dangerOf, groupFiles, timeoutFrom } from '../hooks/classify'
 
 const PANE = { component: 'Pane', requestId: 'blast-radius', props: { title: 'Blast Radius', isFocused: true, bodyColumns: 100, placement: 'dock' } }
 
+const BAND = { component: 'AbovePrompt' as const, props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 12, bodyColumns: 100, scroll: { offset: 0, bodyRows: 12 }, view: {} } }
+
 const wait = (ms = 5) => new Promise(done => (globalThis as any).setTimeout(done, ms))
 
 // Stands for the engine beneath the mod: tools run, a 9-file build folder (7 tracked by git), panes that open.
-function engine(on: any, ran: string[], { surfaces = ['terminal'], argvs = [] as string[][] } = {}) {
+function engine(on: any, ran: string[], { surfaces = ['terminal'], argvs = [] as string[][], isPlaced = true } = {}) {
   mock.clock(on)
   on('env.get', (_$: any, e: any) => ({ value: e.name === 'HOME' ? '/home/me' : undefined }))
   on('session.surfaces', () => ({ value: surfaces }))
@@ -26,7 +28,7 @@ function engine(on: any, ran: string[], { surfaces = ['terminal'], argvs = [] as
     if (argv[0] === 'git' && argv[1] === 'log' && argv[3] === 'HEAD..@{u}') stdout = 'abc1234 fix the thing\n'
     return { value: { exitCode: 0, stdout, stderr: '' } }
   })
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', () => ({ value: { isPlaced } }))
   on('ui.close', () => ({ value: undefined }))
 }
 
@@ -151,6 +153,25 @@ describe('the hold', () => {
     const ui = await heldPane($)
     expect(await ui.find({ type: 'Text', text: /1 remote commit lost/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /abc1234 fix the thing/ })).toBeDefined()
+    await ui.press({ key: 'cancel' })
+    await call
+    await ui.unmount()
+  })
+
+  test('where no pane fits, the held command is drawn as the whole band', async ($, on) => {
+    const ran: string[] = []
+    engine(on, ran, { isPlaced: false })
+    const call = $.tool.call({ tool: 'Bash', command: 'rm -rf build' } as any)
+    let ui: any
+    for (let i = 0; i < 80; i++) {
+      ui = await $.ui.mount({ plugin: 'blast-radius', surface: 'terminal', ...BAND })
+      if (await ui.find({ key: 'cancel' })) break
+      await ui.unmount()
+      await wait()
+    }
+    expect(await ui.find({ key: 'cancel' })).toBeDefined()
+    // Claude Code stacks the plugins' rows itself: the band replaces its own row rather than stacking on it.
+    expect(await ui.keepsBeneath()).toBe(false)
     await ui.press({ key: 'cancel' })
     await call
     await ui.unmount()
