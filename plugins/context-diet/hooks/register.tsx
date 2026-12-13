@@ -102,14 +102,7 @@ export const register: Register = (on, options) => {
         }
       },
     })
-    const below = await next(e)
-    if (!below) return mine
-    const { Box } = E
-    return (
-      <Box flexDirection="column" rowGap={1}>
-        {mine}
-        {below}
-      </Box>
-    )
+    // Claude Code asks each plugin for its own row and stacks the rows itself, so the band is the whole answer.
+    return mine
   })
 }

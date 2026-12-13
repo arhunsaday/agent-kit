@@ -59,7 +59,6 @@ function engine(on: any) {
     toasts.push(e.text)
     return { value: undefined }
   })
-  on('ui.render', ($: any, e: any) => (globalThis as any).h($.ui.resolve(e).Box, { key: 'engine-band' }))
   on('tool.call', (_: any, e: any) => ({ result: {}, text: 'x'.repeat(sizes[e.file_path ?? e.command] ?? 40) }))
   on('session.compact', () => ({ messages: [{ role: 'user', text: 'summary', toolUses: [] }] }))
   on('session.measure', (_: any, e: any) => ({ changed: e.changed }))
@@ -91,6 +90,8 @@ describe('the band', () => {
     expect(await ui.find({ type: 'Text', text: /1 offender/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /Bash · ~20k tokens/ })).toBeDefined()
     expect(await ui.find({ key: 'compact' })).toBeUndefined()
+    // Claude Code stacks the plugins' rows itself: the band replaces its own row rather than stacking on it.
+    expect(await ui.keepsBeneath()).toBe(false)
     await ui.unmount()
     expect(JSON.stringify(await run($, 'context-diet'))).toContain('npm test')
   })
