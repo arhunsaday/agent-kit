@@ -1523,46 +1523,18 @@ const C = {
     }
     return [`worst light ${worst.light.toFixed(2)}, dark ${worst.dark.toFixed(2)}`, worst.light >= 4.5 && worst.dark >= 4.5]
   },
-  async bars_keep_what_is_drawn_under_them(E) {
-    // issue #15: the host's own line above the prompt, and other plugins', stay under the bars on both surfaces
+  async bars_are_the_whole_row_on_both_surfaces(E) {
+    // Claude Code asks each plugin for its own row and stacks the rows itself: what next() gives back is the host's
+    // empty placeholder for this plugin's row, so stacking it under the bars would draw an empty row gap
     let asked = 0
     globalThis.BELOW = () => (asked++, { type: 'Text', props: { key: 'host' }, children: ['host line'] })
     try {
       await create(E)
       const desktop = walkAll(await E.raw('ui.render', { component: 'AbovePrompt', surface: 'desktop', props: { bodyColumns: 140, hasSurvey: false } }))
       const terminal = await E.terminal(120)
-      const deskHost = desktop.findIndex(n => n.props?.key === 'host')
-      const termHost = terminal.findIndex(n => n.props?.key === 'host')
-      const deskBar = desktop.findIndex(n => n.type === 'Svg')
-      const termBar = terminal.findIndex(n => n.type === 'Raster')
-      const ok = deskBar >= 0 && deskHost > deskBar && termBar >= 0 && termHost > termBar && asked === 2
-      return [`desktop bar at ${deskBar}, host at ${deskHost}; terminal bar at ${termBar}, host at ${termHost}; next asked ${asked}x in 2 draws`, ok]
-    } finally {
-      delete globalThis.BELOW
-    }
-  },
-  async slow_hook_below_leaves_the_band_to_the_newest_draw(E) {
-    // a hook below that answers late must not let an older terminal draw take the band after a newer one: the frames
-    // would repaint the bar where it was
-    let asked = 0
-    globalThis.BELOW = () => (asked++ === 0 ? new Promise(r => setTimeout(() => r(null), 30)) : null)
-    try {
-      await E.turnStart()
-      await create(E)
-      const older = E.terminal(120)
-      await new Promise(r => setTimeout(r, 0))
-      await E.call({ id: 't', next: true })
-      await E.call({ id: 't', next: true })
-      const drawn = (await E.terminal(120)).find(n => n.type === 'Raster' && n.props.key === 'track-t')
-      await older
-      const before = E.blits.length
-      E.tick(40)
-      await E.frameTick()
-      const frame = E.blits.slice(before).filter(b => b.key === 'track-t').at(-1)
-      const shown = glyphs(drawn.props.cells)
-      const painted = frame ? glyphs(frame.cells) : ''
-      const ok = shown.includes('Two') && painted.includes('Two')
-      return [`drawn "${shown.match(/[A-Za-z]+ [\d/]+/)?.[0]}", frame paints "${painted.match(/[A-Za-z]+ [\d/]+/)?.[0] ?? 'nothing'}"`, ok]
+      const drawn = desktop.some(n => n.type === 'Svg') && terminal.some(n => n.type === 'Raster')
+      const kept = [...desktop, ...terminal].some(n => n.props?.key === 'host')
+      return [`bars drawn ${drawn}, host row kept ${kept}, next asked ${asked}x`, drawn && !kept && asked === 0]
     } finally {
       delete globalThis.BELOW
     }

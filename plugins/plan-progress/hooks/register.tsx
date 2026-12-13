@@ -1897,17 +1897,8 @@ export const register: Register = (on, options) => {
       )
       // the cells above start a glide where the bar moved; the frames that carry it start with them
       syncFrames($, now)
-      // what the host and the plugins after this one draw here stays, under the bars, next to the prompt (issue #15).
-      // Asked last: a slow hook below would otherwise let an older draw set the band after a newer one
-      const below = await next(e)
-      return below ? (
-        <Box flexDirection="column" rowGap={1}>
-          {tree}
-          {below}
-        </Box>
-      ) : (
-        tree
-      )
+      // Claude Code asks each plugin for its own row and stacks the rows itself, so the band is the whole answer.
+      return tree
     }
     const t = $.ui.resolve(e)
     const { Box, Button, Text } = t
@@ -2001,15 +1992,8 @@ export const register: Register = (on, options) => {
         })}
       </Box>
     )
-    const below = await next(e)
-    return below ? (
-      <Box flexDirection="column" rowGap={1}>
-        {bars}
-        {below}
-      </Box>
-    ) : (
-      bars
-    )
+    // Claude Code asks each plugin for its own row and stacks the rows itself, so the band is the whole answer.
+    return bars
   })
 
   on('agent.spawn', async ($, e, next) => {
