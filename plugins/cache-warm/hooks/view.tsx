@@ -30,15 +30,14 @@ function header(E: TermEls, vm: ViewModel, chevron: RenderElement | null, tail: 
   return (
     <Box key="header" flexDirection="row" columnGap={1}>
       <Text color={vm.tone}>{vm.glyph}</Text>
-      <Box flexDirection="row" columnGap={1} flexGrow={1} flexShrink={1} minWidth={0}>
-        <Box flexShrink={1} minWidth={0}>
-          <Text wrap="truncate">
-            <Text bold>Cache</Text>
-            <Text dimColor>{` · ${vm.isPinging ? 'Warming' : vm.label} · ${vm.detail}${vm.isTtlKnown || !isLive(vm) ? '' : ' (assumed)'}`}</Text>
-          </Text>
-        </Box>
-        {tail}
+      <Box flexShrink={1} minWidth={0}>
+        <Text wrap="truncate">
+          <Text bold>Cache</Text>
+          <Text dimColor>{` · ${vm.isPinging ? 'Warming' : vm.label} · ${vm.detail}${vm.isTtlKnown || !isLive(vm) ? '' : ' (assumed)'}`}</Text>
+        </Text>
       </Box>
+      {tail}
+      <Box flexGrow={1} />
       {chevron}
     </Box>
   )
@@ -242,7 +241,7 @@ export function renderDesktop(E: DeskEls, vm: ViewModel, columns: number, action
   if (isCollapsed || vm.state === 'empty') {
     const tail =
       vm.state === 'empty' ? null : (
-        <Box flexDirection="row" columnGap={1} alignItems="center" flexShrink={0} height={1} overflow="hidden">
+        <Box flexDirection="row" columnGap={1} alignItems="center" flexShrink={0}>
           {bar('bar-mini', 96)}
           {vm.lastHit === null ? null : <T.Text dimColor>{`${pct(vm.lastHit)} hit`}</T.Text>}
         </Box>

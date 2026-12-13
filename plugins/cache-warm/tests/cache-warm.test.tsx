@@ -39,11 +39,6 @@ async function start($: Engine, on: On, isExpanded = true): Promise<Started> {
   on('turn.start', async (_$, e) => ({ turnId: e.turnId }))
   on('classic.SessionStart', async () => ({}) as never)
   on('turn.complete', async (_$, e) => ({ text: e.answer, usage: e.usage }))
-  // The engine's own band: an empty row the mod must keep under it.
-  on('ui.render', async ($, e) => {
-    const { Box } = $.ui.resolve(e)
-    return <Box key="engine-band" />
-  })
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true })
   if (isExpanded) await run($, 'cache-warm-collapse')
   return s
@@ -76,7 +71,8 @@ test('nothing cached: one header line, no keep-warm button', async ($, on) => {
     const ui = await $.ui.mount({ plugin: 'cache-warm', surface, ...band() })
     expect(await ui.find({ text: /nothing cached yet/ })).toBeDefined()
     expect(await ui.find({ key: 'ping' })).toBeUndefined()
-    expect(await ui.find({ key: 'engine-band' })).toBeDefined()
+    // Claude Code stacks the plugins' rows itself: the band replaces its own row rather than stacking on it.
+    expect(await ui.keepsBeneath()).toBe(false)
     await ui.unmount()
   }
 })
