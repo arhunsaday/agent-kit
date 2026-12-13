@@ -97,20 +97,13 @@ export const register: Register = (on, options) => {
     decisions.set(id, d)
   }
 
-  // A held call takes the top of the band until answered; what the host and other mods draw there stays under it.
+  // A held call takes the top of the band until answered.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const one = await read($, held)
     if (!one || e.props.hasSurvey) return next(e)
     const E = $.ui.resolve(e)
     const mine = report(E, one, decide)
-    const below = await next(e)
-    if (!below) return mine
-    const { Box } = E
-    return (
-      <Box flexDirection="column" rowGap={1}>
-        {mine}
-        {below}
-      </Box>
-    )
+    // Claude Code asks each plugin for its own row and stacks the rows itself, so the band is the whole answer.
+    return mine
   })
 }

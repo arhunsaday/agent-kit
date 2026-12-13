@@ -111,10 +111,6 @@ describe('scanCall', () => {
 
 function engine(on: any, ran: string[], surfaces = ['terminal']) {
   mock.clock(on)
-  on('ui.render', async ($: any, e: any) => {
-    const { Box } = $.ui.resolve(e)
-    return <Box key="engine-band" />
-  })
   on('session.surfaces', () => ({ value: surfaces }))
   on('tool.call', (_$: any, e: any) => {
     ran.push(e.command ?? e.file_path)
@@ -145,6 +141,8 @@ describe('the hold', () => {
     const call = $.tool.call({ tool: 'Write', file_path: 'a.ts', content: `const k = "${GH}"` } as any)
     const ui = await heldBand($)
     expect(await ui.find({ type: 'Text', text: /GitHub token/ })).toBeDefined()
+    // Claude Code stacks the plugins' rows itself: the band replaces its own row rather than stacking on it.
+    expect(await ui.keepsBeneath()).toBe(false)
     await ui.press({ key: 'block' })
     const r: any = await call
     expect(r.deny).toMatch(/^secret-guard: the user blocked this call/)
