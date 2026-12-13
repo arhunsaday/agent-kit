@@ -29,10 +29,6 @@ async function start($: Engine, on: On): Promise<Started> {
   on('ui.toast', async () => ({ value: undefined }))
   on('session.start', async (_$, e) => ({ cwd: e.cwd }))
   on('session.end', async () => ({ sessionId: 's' }) as never)
-  on('ui.render', async ($, e) => {
-    const { Box } = $.ui.resolve(e)
-    return <Box key="engine-band" />
-  })
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true })
   return s
 }
@@ -74,7 +70,8 @@ test('the strip waits for the turn to end, then starts folded', async ($, on) =>
     expect(await ui.find({ text: /3 to check/ })).toBeDefined()
     expect(await ui.find({ key: 'right-1' })).toBeUndefined()
     expect(await ui.find({ key: 'collapse' })).toBeDefined()
-    expect(await ui.find({ key: 'engine-band' })).toBeDefined()
+    // Claude Code stacks the plugins' rows itself: the band replaces its own row rather than stacking on it.
+    expect(await ui.keepsBeneath()).toBe(false)
     await ui.unmount()
   }
 })

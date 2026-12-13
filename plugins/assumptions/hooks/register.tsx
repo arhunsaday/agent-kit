@@ -194,16 +194,8 @@ export const register: Register = on => {
       rows: Math.max(3, e.props.maxRows - 3),
       isPane: false,
     })
-    // What the host and the plugins after this one draw here stays, under the strip.
-    const below = await next(e)
-    if (!below) return mine
-    const { Box } = E
-    return (
-      <Box flexDirection="column" rowGap={1}>
-        {mine}
-        {below}
-      </Box>
-    )
+    // Claude Code asks each plugin for its own row and stacks the rows itself, so the band is the whole answer.
+    return mine
   })
 
   // ── The full list as a pane (/assumptions) ─────────────────────────────
