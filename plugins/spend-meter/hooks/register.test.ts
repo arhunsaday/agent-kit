@@ -77,7 +77,6 @@ function mockEngine(_$: Engine, on: any, surfaces: string[]) {
     toasts.push(e.text)
     return { value: undefined }
   })
-  on('ui.render', ($: any, e: any) => (globalThis as any).h($.ui.resolve(e).Box, { key: 'engine-band' }))
   on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
   on('process.run', async () => {
     await wait()
@@ -101,6 +100,8 @@ describe('the meter', () => {
     const ui = await $.ui.mount({ plugin: 'spend-meter', surface: 'terminal', component: 'AbovePrompt', props: BAND })
     expect(await ui.find({ type: 'Text', text: /\$0\.42 session/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /\$0\.42 last turn/ })).toBeDefined()
+    // Claude Code stacks the plugins' rows itself: the band replaces its own row rather than stacking on it.
+    expect(await ui.keepsBeneath()).toBe(false)
     await ui.unmount()
     const r = JSON.stringify(await run($, 'spend-meter'))
     expect(toasts).toEqual([])
