@@ -69,7 +69,6 @@ export const register: Register = on => {
     if (!d || e.props.hasSurvey || !(await read($, isShown))) return next(e)
     const n = await read($, count)
     const { Box, Text } = $.ui.resolve(e)
-    const below = await next(e)
     const mine = (
       <Box key="decision-log" flexDirection="column">
         <Text wrap="truncate-end">
@@ -80,12 +79,7 @@ export const register: Register = on => {
         <Text wrap="truncate-end">{d.text}</Text>
       </Box>
     )
-    if (!below) return mine
-    return (
-      <Box flexDirection="column" rowGap={1}>
-        {mine}
-        {below}
-      </Box>
-    )
+    // Claude Code asks each plugin for its own row and stacks the rows itself, so the band is the whole answer.
+    return mine
   })
 }

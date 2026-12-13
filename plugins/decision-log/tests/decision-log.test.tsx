@@ -123,4 +123,18 @@ describe('in the engine', () => {
     const r = await $.command.run({ command: 'decision-log', args: '', origin: { kind: 'composer' } as never, presentation: { isFullscreen: false, columns: 120 } })
     expect(JSON.stringify(r)).toContain('We will go with Vitest.')
   })
+
+  test('the band replaces its own row: Claude Code stacks the plugins rows itself', async ($, on) => {
+    const files = new Map<string, string>([['/proj/DECISIONS.md', '# Decisions\n\n- 2026-11-01 · We will go with Vitest.\n']])
+    await start($, on, files)
+    const ui = await $.ui.mount({
+      plugin: 'decision-log',
+      surface: 'terminal',
+      component: 'AbovePrompt',
+      props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 100, scroll: { offset: 0, bodyRows: 12 }, view: {} },
+    })
+    expect(await ui.find({ text: /We will go with Vitest/ })).toBeDefined()
+    expect(await ui.keepsBeneath()).toBe(false)
+    await ui.unmount()
+  })
 })
