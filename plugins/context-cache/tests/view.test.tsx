@@ -41,11 +41,6 @@ async function start($: Engine, on: On) {
     ],
   } }))
   on('session.start', async (_$, e) => ({ cwd: e.cwd }))
-  // The engine's own band: an empty row the panel must keep under it.
-  on('ui.render', async ($, e) => {
-    const { Box } = $.ui.resolve(e)
-    return <Box key="engine-band" />
-  })
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true })
   await run($, 'cache-refresh')
 }
@@ -74,7 +69,8 @@ test('the chevron folds the panel to one line and opens it again', async ($, on)
     const ui = await $.ui.mount({ plugin: 'context-cache', surface, ...band() })
 
     expect(await ui.find({ key: 'clear' })).toBeDefined()
-    expect(await ui.find({ key: 'engine-band' })).toBeDefined()
+    // Claude Code stacks the plugins' rows itself: the band replaces its own row rather than stacking on it.
+    expect(await ui.keepsBeneath()).toBe(false)
     expect(await ui.find({ key: 'compact' })).toBeDefined()
     expect(await shows(ui, /34%/)).toBe(true)
 
