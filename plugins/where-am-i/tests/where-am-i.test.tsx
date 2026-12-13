@@ -23,10 +23,6 @@ function engine(on: any, reply: string, calls = { model: 0 }) {
     return { value: { isAnswered: true, text: reply, usage: { input_tokens: 1, output_tokens: 1 } } }
   })
   on('session.messages', () => ({ value: [{ role: 'user', text: 'build the mods', toolUses: [] }] }))
-  on('ui.render', ($: any, e: any) => {
-    const { Text } = $.ui.resolve(e)
-    return <Text key="below">band below</Text>
-  })
   return calls
 }
 
@@ -68,7 +64,7 @@ describe('helpers', () => {
 })
 
 describe('the band', () => {
-  test('draws the recap above what was already there', async ($, on) => {
+  test('draws the recap as its own row', async ($, on) => {
     engine(on, RECAP)
     await oneTurn($)
     for (const surface of ['terminal', 'desktop'] as const) {
@@ -77,7 +73,8 @@ describe('the band', () => {
       expect(await ui.find({ type: 'Text', text: /^built Where Am I$/ })).toBeDefined()
       expect(await ui.find({ type: 'Text', text: /^Rulebook Guard$/ })).toBeDefined()
       expect(await ui.find({ type: 'Text', text: /you to test it/ })).toBeDefined()
-      expect(await ui.find({ type: 'Text', text: /band below/ })).toBeDefined()
+      // Claude Code stacks the plugins' rows itself: the band replaces its own row rather than stacking on it.
+      expect(await ui.keepsBeneath()).toBe(false)
       await ui.unmount()
     }
   })

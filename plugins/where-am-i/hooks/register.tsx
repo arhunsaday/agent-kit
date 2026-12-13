@@ -134,8 +134,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const rest = await next(e) // what other mods and Claude Code draw here stays, under the recap
-    if (e.props.hasSurvey || e.props.view?.agentId !== undefined) return rest
+    if (e.props.hasSurvey || e.props.view?.agentId !== undefined) return next(e)
     const [r, l, p, s, n, isCollapsed] = await Promise.all([
       read($, recap),
       read($, live),
@@ -153,14 +152,8 @@ export const register: Register = on => {
       () => void toggleCollapsed($),
       e.surface !== 'terminal',
     )
-    if (!mine) return rest
-    if (!rest) return mine
-    const { Box } = $.ui.resolve(e)
-    return (
-      <Box flexDirection="column" rowGap={1}>
-        {mine}
-        {rest}
-      </Box>
-    )
+    if (!mine) return next(e)
+    // Claude Code asks each plugin for its own row and stacks the rows itself, so the band is the whole answer.
+    return mine
   })
 }
