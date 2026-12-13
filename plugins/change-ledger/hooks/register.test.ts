@@ -70,7 +70,6 @@ async function start($: Engine, on: any) {
   on('session.cwd', () => ({ value: '/proj' }))
   on('command.register', () => ({ value: { command: 'x' } }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
-  on('ui.render', ($: any, e: any) => (globalThis as any).h($.ui.resolve(e).Box, { key: 'engine-band' }))
   on('prompt.submit', (_: any, e: any) => {
     sent.push(e.text)
     return { text: e.text }
@@ -92,6 +91,8 @@ describe('the band', () => {
     await $.tool.call({ tool: 'Edit', file_path: '/proj/fail.ts', old_string: 'x', new_string: 'y' } as any)
     const ui = await mount($)
     expect(await ui.find({ type: 'Text', text: /Change ledger/ })).toBeDefined()
+    // Claude Code stacks the plugins' rows itself: the band replaces its own row rather than stacking on it.
+    expect(await ui.keepsBeneath()).toBe(false)
     expect(await ui.find({ type: 'Text', text: /^src\/new\.ts/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^\+5$/ })).toBeDefined() // the total: 3 + 2
     expect(await ui.find({ type: 'Text', text: /fail\.ts/ })).toBeUndefined()
