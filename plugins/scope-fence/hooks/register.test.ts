@@ -70,7 +70,6 @@ function engine(on: any, surfaces = ['terminal']) {
     await wait()
     return { value: { exitCode: 0, stdout: '', stderr: '' } }
   })
-  on('ui.render', ($: any, e: any) => (globalThis as any).h($.ui.resolve(e).Box, { key: 'engine-band' }))
   on('tool.call', (_: any, e: any) => {
     ran.push(e.file_path)
     return { result: {}, text: 'ok' }
@@ -104,6 +103,8 @@ describe('the fence', () => {
     const ui = await heldBand($, 'block')
     expect(await ui.find({ type: 'Text', text: /Write outside the fence/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /Edit · src\/ui\/b\.ts/ })).toBeDefined()
+    // Claude Code stacks the plugins' rows itself: the band replaces its own row rather than stacking on it.
+    expect(await ui.keepsBeneath()).toBe(false)
     await ui.press({ key: 'block' })
     const r: any = await call
     expect(r.deny).toMatch(/src\/ui\/b\.ts is outside the fence \(src\/api\/\)/)

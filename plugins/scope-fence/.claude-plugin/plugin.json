@@ -1,6 +1,6 @@
 {
   "name": "scope-fence",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Declare the paths Claude may change (.claude/fence.json or /scope-fence src/api/); Write, Edit and MultiEdit outside are held with Allow once / Block, and a band shows the fence.",
   "author": {
     "name": "Arhun Saday",
