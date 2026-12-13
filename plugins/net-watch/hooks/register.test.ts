@@ -81,7 +81,6 @@ async function start($: Engine, on: any, initial?: string) {
   })
   on('command.register', () => ({ value: { command: 'x' } }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
-  on('ui.render', ($: any, e: any) => (globalThis as any).h($.ui.resolve(e).Box, { key: 'engine-band' }))
   on('tool.call', (_: any, e: any) => {
     ran.push(e.command ?? e.url)
     return { result: {}, text: 'ok' }
@@ -103,6 +102,8 @@ describe('the watch', () => {
     const ui = await mount($)
     expect(await ui.find({ type: 'Text', text: /3 domains · 3 new/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /docs\.example\.com/ })).toBeDefined()
+    // Claude Code stacks the plugins' rows itself: the band replaces its own row rather than stacking on it.
+    expect(await ui.keepsBeneath()).toBe(false)
     await ui.press({ key: 'deny' })
     await wait(20)
     await ui.unmount()
