@@ -1,6 +1,6 @@
 {
   "name": "spend-meter",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Session, daily and monthly Claude Code spend above the prompt, shared across sessions: budgets that warn or hold the next prompt, a month-end projection, the organization spend limit, costly-turn alerts, a switch to Sonnet near the limit and a CSV export.",
   "author": {
     "name": "Arhun Saday",

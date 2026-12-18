@@ -4,7 +4,7 @@ import type { Elements, RenderElement } from 'claude-code'
 
 import type { HeldPrompt, PlanLimit, Scope } from '../types'
 import { fmtUsd, fraction, LEVEL_COLOR, levelOf } from './money'
-import { TRACK_H, trackCells, trackSvg } from './track'
+import { SVG_H, trackCells, trackSvg } from './track'
 
 type Els = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button' | 'Raster'>
 type DeskSvg = Elements['desktop']['Svg']
@@ -30,8 +30,9 @@ function chevronFor(E: Els, isDesktop: boolean, isCollapsed: boolean, toggle: ()
   )
 }
 
-const FIGURE_SPACE = String.fromCharCode(0x2007)
 const LABEL_W = 8
+// the percent's own column, so the detail after it starts at the same place on every row
+const PCT_W = 5
 
 /** One budget row: what it covers, what it spent, what it may spend, and a dim note after. */
 export type Row = { scope: Scope; label: string; spentUsd: number | null; budgetUsd: number; note?: string }
@@ -90,16 +91,20 @@ export function band(E: Els, m: Model, width: number, isDesktop: boolean, a: Act
   // the knob carries what was spent; the organization reports a share only, so its knob stays bare
   const meter = (key: string, label: string, f: number, knob: string, detail: string) => {
     const lvl = levelOf(f)
-    const figure = `${String(Math.round(f * 100)).padStart(3, FIGURE_SPACE)}%`
+    const figure = `${Math.round(f * 100)}%`
     return (
       <Box key={key} flexDirection="row" columnGap={1} alignItems="center">
-        <Text dimColor>{label.padEnd(LABEL_W)}</Text>
+        <Box width={LABEL_W} flexShrink={0}>
+          <Text dimColor>{label}</Text>
+        </Box>
         {Svg ? (
-          <Svg source={trackSvg(f, trackW, lvl, knob)} alt={`${label}: ${figure}`} width={trackW} height={TRACK_H} />
+          <Svg source={trackSvg(f, trackW, lvl, knob)} alt={`${label}: ${figure}`} width={trackW} height={SVG_H} />
         ) : (
           <Raster key={`track-${key}`} columns={barW} rows={1} cells={trackCells(f, barW, lvl, m.isLight, knob)} />
         )}
-        <Text color={LEVEL_COLOR[lvl]}>{figure}</Text>
+        <Box width={PCT_W} flexShrink={0} justifyContent="flex-end">
+          <Text color={LEVEL_COLOR[lvl]}>{figure}</Text>
+        </Box>
         <Box flexShrink={1} minWidth={0}>
           <Text dimColor wrap="truncate-end">{detail}</Text>
         </Box>
