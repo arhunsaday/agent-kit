@@ -1,60 +1,218 @@
-// spend-meter: what the session has cost, and what the last turn cost, above the prompt, against a budget.
+// spend-meter: what Claude Code costs, above the prompt, against a session, a daily and a monthly budget.
 //
-// The cost is the host's own ledger (`$.session.usage().cost.usd`, what /cost totals), so no price table is needed.
-// Only when the host keeps no ledger does the mod fall back to token counts times the `prices` option (empty by
-// default: see prices.ts). Tokens by model (in, out, cache read, cache write) come from `turn.complete`.
-// 80% of the budget: a toast, once. 100%: the next prompt is held until the person cancels it or continues.
+// The session cost is the host's own ledger (`$.session.usage().cost.usd`, what /cost totals), so no price table is
+// needed. Only when the host keeps no ledger does the mod fall back to token counts times the `prices` option.
+// Each session adds what it spends to a ledger every session on the machine shares (ledger.ts), which gives today
+// and this month. 80% of a budget: a toast. 100%: the next prompt is held until the person cancels it or continues,
+// or, with `onLimit: warn`, only a toast. The API's own `spend_limit`, when it reports one, is shown beside them.
 
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
 
-import type { HeldPrompt, ModelTokens } from '../types'
-import { cleanBudget, crossed, fmtTokens, fmtUsd, fraction } from './money'
+import type { HeldPrompt, ModelTokens, PlanLimit, Scope } from '../types'
+import { byDay, byProject, cleanRecord, dailyAllowance, dayOf, daySum, monthOf, monthSum, prevMonth, projection, recordKey, toCsv, withSpend, type MonthRecord } from './ledger'
+import { cleanBudget, crossed, fmtTokens, fmtUsd, fraction, parseUsd } from './money'
 import { estimate, parsePrices, type Price } from './prices'
-import { band } from './view'
+import { band, tightest, type Row } from './view'
 
-export { fmtUsd, fmtTokens, fraction, levelOf, bar, crossed, cleanBudget } from './money'
+export { fmtUsd, fmtTokens, fraction, levelOf, crossed, cleanBudget, parseUsd } from './money'
+export { trackCells, trackSvg } from './track'
 export { parsePrices, estimate } from './prices'
+export { dayOf, dailyAllowance, projection, workdays, toCsv, withSpend, cleanRecord } from './ledger'
 
 const spentAtom = atom({ plugin: 'spend-meter', key: 'spentUsd' } as const, null as number | null)
 const turnAtom = atom({ plugin: 'spend-meter', key: 'turnUsd' } as const, null as number | null)
 const turnsAtom = atom({ plugin: 'spend-meter', key: 'turns' } as const, 0)
 const modelsAtom = atom({ plugin: 'spend-meter', key: 'models' } as const, {} as Record<string, ModelTokens>)
 const budgetAtom = atom({ plugin: 'spend-meter', key: 'budgetUsd' } as const, 5)
-const warnedAtom = atom({ plugin: 'spend-meter', key: 'isWarned' } as const, false)
-const ackAtom = atom({ plugin: 'spend-meter', key: 'isAcknowledged' } as const, false)
+const dayBudgetAtom = atom({ plugin: 'spend-meter', key: 'dayBudgetUsd' } as const, 0)
+const dayAutoAtom = atom({ plugin: 'spend-meter', key: 'isDayBudgetAuto' } as const, false)
+const monthBudgetAtom = atom({ plugin: 'spend-meter', key: 'monthBudgetUsd' } as const, 0)
+const todayAtom = atom({ plugin: 'spend-meter', key: 'todayUsd' } as const, null as number | null)
+const monthAtom = atom({ plugin: 'spend-meter', key: 'monthUsd' } as const, null as number | null)
+const projectedAtom = atom({ plugin: 'spend-meter', key: 'projectedUsd' } as const, null as number | null)
+const planAtom = atom({ plugin: 'spend-meter', key: 'planLimit' } as const, null as PlanLimit | null)
+const warnedAtom = atom({ plugin: 'spend-meter', key: 'warned' } as const, [] as string[])
+const ackAtom = atom({ plugin: 'spend-meter', key: 'acknowledged' } as const, [] as string[])
 const heldAtom = atom({ plugin: 'spend-meter', key: 'held' } as const, null as HeldPrompt | null)
 const collapsedAtom = atom({ plugin: 'spend-meter', key: 'isCollapsed' } as const, false)
 
 const COMMANDS = [
-  { name: 'spend-meter', description: 'Session cost, last turn and tokens by model' },
-  { name: 'spend-meter-budget', description: 'Set the session budget in dollars (0 turns it off)' },
+  { name: 'spend-meter', description: 'Cost of this session, today and this month, by day, project and model' },
+  { name: 'spend-meter-budget', description: 'Set a budget: /spend-meter-budget [session|day|month] <dollars> (day auto: from the month)' },
+  { name: 'spend-meter-mode', description: 'At a spent budget: block (hold the next prompt) or warn (a toast only)' },
+  { name: 'spend-meter-export', description: 'Write this month and the last one to a CSV file: date, project, session, dollars' },
   { name: 'spend-meter-collapse', description: 'Spend band: fold it to one line, or open it again' },
 ]
 
-async function costNow($: EngineInterface): Promise<number | null> {
+const LABEL: Record<Scope, string> = { session: 'Session', day: 'Today', month: 'Month' }
+const STORE_KEY: Record<Scope, string> = { session: 'budgetUsd', day: 'dayBudgetUsd', month: 'monthBudgetUsd' }
+const isScope = (s: string): s is Scope => s === 'session' || s === 'day' || s === 'month'
+
+/** The key one budget's toasts and its "continue anyway" are kept under: the day's and the month's start over with the calendar. */
+const scopeKey = (scope: Scope, day: string) => (scope === 'session' ? 'session' : scope === 'day' ? `day:${day}` : `month:${monthOf(day)}`)
+
+async function usageNow($: EngineInterface): Promise<{ usd: number | null; limits: SessionRateLimit[] }> {
   try {
     const u = await $.session.usage()
-    return typeof u.cost?.usd === 'number' ? u.cost.usd : null
+    return { usd: typeof u.cost?.usd === 'number' ? u.cost.usd : null, limits: u.rateLimits ?? [] }
   } catch {
-    return null
+    return { usd: null, limits: [] }
   }
 }
 
-/** Moves the session figure and raises the 80% toast on the way past it. */
+async function toastOnce($: EngineInterface, key: string, text: string) {
+  if ((await read($, warnedAtom)).includes(key)) return
+  await update($, warnedAtom, l => [...l, key])
+  $.ui.toast(text)
+}
+
+// What this module instance keeps: settings read at session.start (a reload starts the module over and reads them
+// again) and how far this process has added to the shared ledger.
+const m = {
+  dayConfigured: 0,
+  onLimit: 'block' as 'block' | 'warn',
+  switchAt: 80,
+  baseline: null as number | null,
+  sidSeen: null as string | null,
+  project: '',
+  // the /config theme: the terminal track paints its own cells, so it needs to know a light background
+  isLight: false,
+  chain: Promise.resolve() as Promise<void>,
+}
+
+/** Every budget with its figures, the session's first. */
+async function rows($: EngineInterface): Promise<Row[]> {
+  const [spent, budget, today, dayBudget, isAuto, month, monthBudget, projected] = await Promise.all([
+    read($, spentAtom), read($, budgetAtom), read($, todayAtom), read($, dayBudgetAtom), read($, dayAutoAtom), read($, monthAtom), read($, monthBudgetAtom), read($, projectedAtom),
+  ])
+  return [
+    { scope: 'session', label: LABEL.session, spentUsd: spent, budgetUsd: budget },
+    { scope: 'day', label: LABEL.day, spentUsd: today, budgetUsd: dayBudget, note: isAuto ? 'from the month' : undefined },
+    { scope: 'month', label: LABEL.month, spentUsd: month, budgetUsd: monthBudget, note: projected !== null && monthBudget > 0 ? `${fmtUsd(projected)} projected` : undefined },
+  ]
+}
+
+/** A budget's 80% and 100% toasts, on the way past them, then the switch to Sonnet if it is due. */
+async function check($: EngineInterface, scope: Scope, before: number | null, after: number | null, budget: number, day: string) {
+  const hit = crossed(fraction(before, budget), fraction(after, budget))
+  if (!hit) return
+  const key = scopeKey(scope, day)
+  if (hit === 'over') {
+    await update($, warnedAtom, l => (l.includes(`${key}:near`) ? l : [...l, `${key}:near`]))
+    $.ui.toast(`${LABEL[scope]} budget reached: ${fmtUsd(after)} of ${fmtUsd(budget)}.${m.onLimit === 'block' ? ' The next prompt asks first.' : ''}`)
+  } else {
+    await toastOnce($, `${key}:near`, `80% of the ${fmtUsd(budget)} ${LABEL[scope].toLowerCase()} budget spent (${fmtUsd(after)}).`)
+  }
+  await maybeSwitch($)
+}
+
+/** Past `switchToSonnetAt`% of the tightest budget, an Opus (or Fable) session moves to Sonnet, once. */
+async function maybeSwitch($: EngineInterface) {
+  if (!(m.switchAt > 0)) return
+  const top = tightest(await rows($), await read($, planAtom))
+  if (!top || top.f < m.switchAt / 100 || (await read($, warnedAtom)).includes('switch')) return
+  const model = await $.session.model().catch(() => '')
+  if (!/opus|fable|mythos|best/i.test(model)) return
+  await update($, warnedAtom, l => [...l, 'switch'])
+  let isSwitched = false
+  try {
+    const row = (await $.config.list()).find(r => r.key === 'model')
+    if (row) {
+      const value = row.options?.find(o => /sonnet/i.test(o) && !/\[1m\]/i.test(o)) ?? 'sonnet'
+      isSwitched = !(await $.config.set({ key: 'model', value })).deny
+    }
+  } catch {
+    isSwitched = false
+  }
+  $.ui.toast(
+    isSwitched
+      ? `${top.text}: switched to Sonnet for the rest of the session. /model opus goes back.`
+      : `${top.text}: /model sonnet costs half as much as Opus.`,
+  )
+}
+
+/** Today, the month, today's budget and the projection, from the shared ledger; toasts on the way past. */
+async function refresh($: EngineInterface, record?: MonthRecord) {
+  const now = await $.clock.now()
+  const day = dayOf(now)
+  const r = record ?? cleanRecord(await $.store.get(recordKey(monthOf(day))))
+  const today = daySum(r, day)
+  const month = monthSum(r)
+  const monthBudget = await read($, monthBudgetAtom)
+  const isAuto = !(m.dayConfigured > 0) && monthBudget > 0
+  const dayBudget = m.dayConfigured > 0 ? m.dayConfigured : dailyAllowance(monthBudget, month - today, now)
+  const [beforeToday, beforeMonth] = await Promise.all([read($, todayAtom), read($, monthAtom)])
+  await update($, todayAtom, () => today)
+  await update($, monthAtom, () => month)
+  await update($, dayBudgetAtom, () => dayBudget)
+  await update($, dayAutoAtom, () => isAuto)
+  await update($, projectedAtom, () => projection(month, now))
+  await check($, 'day', beforeToday, today, dayBudget, day)
+  await check($, 'month', beforeMonth, month, monthBudget, day)
+}
+
+/** Adds one session's spend to its cell of the shared record, retrying while another session writes. */
+async function addSpend($: EngineInterface, day: string, sid: string, delta: number): Promise<MonthRecord> {
+  const key = recordKey(monthOf(day))
+  for (let i = 0; i < 8; i++) {
+    const held = await $.store.get(key, { isVersioned: true })
+    const next = withSpend(cleanRecord(held.value), day, sid, m.project, delta)
+    if ((await $.store.set(key, next, { ifVersion: held.version })).isSet) return next
+  }
+  throw new Error('spend-meter: the ledger stayed busy')
+}
+
+async function recordNow($: EngineInterface, usd: number) {
+  const sid = await $.session.id()
+  // A new id: /clear started the total over (it fell), or a resume brought one already counted (it did not).
+  if (m.sidSeen !== null && sid !== m.sidSeen) m.baseline = usd < (m.baseline ?? 0) ? 0 : usd
+  m.sidSeen = sid
+  if (m.baseline === null) m.baseline = usd
+  const delta = usd >= m.baseline ? usd - m.baseline : usd
+  m.baseline = usd
+  if (delta > 0) await refresh($, await addSpend($, dayOf(await $.clock.now()), sid, delta))
+  else await refresh($)
+}
+
+/** One write at a time, in order. */
+function record($: EngineInterface, usd: number): Promise<void> {
+  m.chain = m.chain.then(() => recordNow($, usd)).catch(() => undefined)
+  return m.chain
+}
+
+/** Moves the session figure, checks the session budget and adds the spend to the shared ledger. */
 async function setSpent($: EngineInterface, usd: number) {
   const before = await read($, spentAtom)
-  const budget = await read($, budgetAtom)
   await update($, spentAtom, () => usd)
-  const hit = crossed(fraction(before, budget), fraction(usd, budget))
-  if (hit && (hit === 'over' || !(await read($, warnedAtom)))) {
-    await update($, warnedAtom, () => true)
-    $.ui.toast(
-      hit === 'over'
-        ? `Budget reached: ${fmtUsd(usd)} of ${fmtUsd(budget)}. The next prompt asks first.`
-        : `80% of the ${fmtUsd(budget)} budget spent (${fmtUsd(usd)}).`,
-    )
+  await check($, 'session', before, usd, await read($, budgetAtom), dayOf(await $.clock.now()))
+  await record($, usd)
+}
+
+async function setPlan($: EngineInterface, limits: SessionRateLimit[]) {
+  const s = limits.find(l => l.kind === 'spend_limit')
+  if (!s) return
+  const before = await read($, planAtom)
+  await update($, planAtom, () => ({ percentUsed: s.percentUsed, resetsAt: s.resetsAt ?? null }))
+  const hit = crossed(before ? before.percentUsed / 100 : null, s.percentUsed / 100)
+  if (hit === 'over') await toastOnce($, 'plan:over', `The organization's spend limit is reached (${Math.round(s.percentUsed)}%).`)
+  else if (hit === 'near') await toastOnce($, 'plan:near', `${Math.round(s.percentUsed)}% of the organization's spend limit used.`)
+  if (hit) await maybeSwitch($)
+}
+
+/** The spent budgets nobody chose to go past, the month's first, then the day's, then the session's. */
+async function spentBudgets($: EngineInterface): Promise<{ scope: Scope; spent: number; budget: number; key: string }[]> {
+  const day = dayOf(await $.clock.now())
+  const acked = await read($, ackAtom)
+  const all = await rows($)
+  const out: { scope: Scope; spent: number; budget: number; key: string }[] = []
+  for (const scope of ['month', 'day', 'session'] as const) {
+    const r = all.find(x => x.scope === scope)
+    const f = r ? fraction(r.spentUsd, r.budgetUsd) : null
+    const key = scopeKey(scope, day)
+    if (r && f !== null && f >= 1 && !acked.includes(key)) out.push({ scope, spent: r.spentUsd ?? 0, budget: r.budgetUsd, key })
   }
+  return out
 }
 
 export const register: Register = (on, options) => {
@@ -64,25 +222,46 @@ export const register: Register = (on, options) => {
   let fallbackTotal = 0
   let usedFallback = false
   let holder: string | null = null
+  const turnAlertUsd = cleanBudget(options.turnAlertUsd, 1)
+  const contextAlertTokens = Math.max(0, Number(options.contextAlertTokens ?? 200000) || 0)
+  m.switchAt = Math.max(0, Math.min(100, Number(options.switchToSonnetAt ?? 80) || 0))
 
   on('session.start', async ($, e, next) => {
     for (const c of COMMANDS) await $.command.register(c)
-    const stored = await $.store.get('budgetUsd')
-    await update($, budgetAtom, () => (typeof stored === 'number' ? cleanBudget(stored) : cleanBudget(options.budgetUsd ?? 5)))
+    const [session, day, month, mode] = await Promise.all([$.store.get('budgetUsd'), $.store.get('dayBudgetUsd'), $.store.get('monthBudgetUsd'), $.store.get('onLimit')])
+    await update($, budgetAtom, () => cleanBudget(session ?? options.budgetUsd, 5))
+    await update($, monthBudgetAtom, () => cleanBudget(month ?? options.monthBudgetUsd, 0))
+    m.dayConfigured = cleanBudget(day ?? options.dayBudgetUsd, 0)
+    m.onLimit = (mode ?? options.onLimit) === 'warn' ? 'warn' : 'block'
     if ((await $.store.get('isCollapsed')) === true) await update($, collapsedAtom, () => true)
-    const now = await costNow($)
-    if (now !== null) await update($, spentAtom, () => now)
+    const theme = (await $.config.list().catch(() => [])).find(row => row.key === 'theme')
+    m.isLight = /light/i.test(String(theme?.value ?? ''))
+    m.project = (await $.session.root().catch(() => '')).split('/').filter(Boolean).pop() ?? ''
+    m.sidSeen = await $.session.id().catch(() => null)
+    const { usd, limits } = await usageNow($)
+    m.baseline = usd ?? 0
+    if (usd !== null) await update($, spentAtom, () => usd)
+    await setPlan($, limits)
+    // Records older than last month are not read again.
+    const keep = prevMonth(monthOf(dayOf(await $.clock.now())))
+    for (const k of await $.store.keys()) if (k.startsWith('month:') && k.slice(6) < keep) await $.store.delete(k).catch(() => undefined)
+    await refresh($).catch(() => undefined)
     return next(e)
   })
 
-  // Live figure: the engine raises this when the ledger grows.
+  // Live figures: the engine raises this when the ledger grows, a rate-limit window moves or the context fills.
   on('session.measure', async ($, e, next) => {
     if (typeof e.cost?.usd === 'number') await setSpent($, e.cost.usd).catch(() => undefined)
+    if (e.changed.includes('rateLimits')) await setPlan($, e.rateLimits).catch(() => undefined)
+    const tokens = e.context.tokens
+    if (contextAlertTokens > 0 && typeof tokens === 'number' && tokens >= contextAlertTokens) {
+      await toastOnce($, 'context', `The context holds ${fmtTokens(tokens)} tokens, re-read on every request: /compact, or a new session for the next task.`)
+    }
     return next(e)
   })
 
   on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) turnBase = await costNow($)
+    if (e.agentId === undefined) turnBase = (await usageNow($)).usd
     return next(e)
   })
 
@@ -90,9 +269,8 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined) return next(e)
     const u = e.usage
     let turnUsd: number | null = null
-    const after = await costNow($)
+    const after = (await usageNow($)).usd
     if (after !== null && turnBase !== null) turnUsd = Math.max(0, after - turnBase)
-    else if (after !== null) turnUsd = null
 
     let estimateUsd: number | null = null
     if (u) {
@@ -120,21 +298,27 @@ export const register: Register = (on, options) => {
       turnUsd = estimateUsd
       await setSpent($, fallbackTotal)
     }
-    if (turnUsd !== null) await update($, turnAtom, () => turnUsd)
+    if (turnUsd !== null) {
+      await update($, turnAtom, () => turnUsd)
+      if (turnAlertUsd > 0 && turnUsd >= turnAlertUsd) {
+        $.ui.toast(`That turn cost ${fmtUsd(turnUsd)}. A long context is re-read on every request: /compact, or a new session for the next task.`)
+      }
+    }
     await update($, turnsAtom, n => n + 1)
     turnBase = null
     return next(e)
   })
 
-  // At 100% the next prompt waits for an answer. Commands, plugin prompts and queued ones pass.
+  // At 100% the next prompt waits for an answer (block) or goes on (warn). Commands, plugin prompts and queued ones pass.
   on('prompt.submit', async ($, e, next) => {
-    if (e.command || e.isMeta || e.origin?.kind === 'plugin') return next(e)
-    const [spent, budget, isAck] = await Promise.all([read($, spentAtom), read($, budgetAtom), read($, ackAtom)])
-    const f = fraction(spent, budget)
-    if (f === null || f < 1 || isAck) return next(e)
+    if (e.command || e.isMeta || e.origin?.kind === 'plugin' || m.onLimit === 'warn') return next(e)
+    const spentNow = await spentBudgets($)
+    const over = spentNow[0]
+    if (!over) return next(e)
+    const what = `${fmtUsd(over.spent)} of the ${fmtUsd(over.budget)} ${LABEL[over.scope].toLowerCase()} budget`
 
     if ((await $.session.surfaces()).length === 0) {
-      return { drop: `spend-meter: the ${fmtUsd(budget)} budget is spent (${fmtUsd(spent)}); nobody is here to confirm, so the prompt was not sent.` }
+      return { drop: `spend-meter: ${what} is spent; nobody is here to confirm, so the prompt was not sent.` }
     }
     for (;;) {
       if ((next as { signal?: AbortSignal }).signal?.aborted) return { drop: 'spend-meter: the prompt was stopped before it was confirmed.' }
@@ -144,13 +328,14 @@ export const register: Register = (on, options) => {
     const id = `p${await $.clock.now()}`
     holder = id
     try {
-      await update($, heldAtom, () => ({ id, spentUsd: spent ?? 0, budgetUsd: budget }))
+      await update($, heldAtom, () => ({ id, scope: over.scope, spentUsd: over.spent, budgetUsd: over.budget }))
       while (!decisions.has(id) && !(next as { signal?: AbortSignal }).signal?.aborted) await $.process.run(['sleep', '0.25'])
       const d = decisions.get(id) ?? 'cancel'
       decisions.delete(id)
       await update($, heldAtom, () => null)
-      if (d === 'cancel') return { drop: `spend-meter: not sent. ${fmtUsd(spent)} of the ${fmtUsd(budget)} budget is spent. /spend-meter-budget raises it.` }
-      await update($, ackAtom, () => true)
+      if (d === 'cancel') return { drop: `spend-meter: not sent. ${what} is spent. /spend-meter-budget ${over.scope} raises it.` }
+      // Going on past one spent budget goes on past every budget spent now.
+      await update($, ackAtom, l => [...l, ...spentNow.map(b => b.key)])
       return next(e)
     } finally {
       holder = null
@@ -159,26 +344,72 @@ export const register: Register = (on, options) => {
   })
 
   on('command.run', { command: 'spend-meter' }, async $ => {
-    const [spent, turn, turns, models, budget] = await Promise.all([read($, spentAtom), read($, turnAtom), read($, turnsAtom), read($, modelsAtom), read($, budgetAtom)])
+    await m.chain
+    await refresh($).catch(() => undefined)
+    const now = await $.clock.now()
+    const r = cleanRecord(await $.store.get(recordKey(monthOf(dayOf(now)))))
+    const [spentUsd, turn, turns, models, budget, today, dayBudget, isAuto, month, monthBudget, projected, plan] = await Promise.all([
+      read($, spentAtom), read($, turnAtom), read($, turnsAtom), read($, modelsAtom), read($, budgetAtom), read($, todayAtom), read($, dayBudgetAtom), read($, dayAutoAtom), read($, monthAtom), read($, monthBudgetAtom), read($, projectedAtom), read($, planAtom),
+    ])
+    const of = (b: number) => (b > 0 ? ` of ${fmtUsd(b)}` : '')
     const lines = [
-      `Session ${fmtUsd(spent)} · last turn ${fmtUsd(turn)} · ${turns} turn${turns === 1 ? '' : 's'} · budget ${budget > 0 ? fmtUsd(budget) : 'off'}`,
-      usedFallback ? 'Cost: estimated from the prices option (the host reported no cost).' : 'Cost: the session ledger, as /cost totals it.',
+      `Session ${fmtUsd(spentUsd)}${of(budget)} · last turn ${fmtUsd(turn)} · ${turns} turn${turns === 1 ? '' : 's'}`,
+      `Today ${fmtUsd(today)}${of(dayBudget)}${isAuto ? ' (from the month)' : ''} · month ${fmtUsd(month)}${of(monthBudget)} · ${fmtUsd(projected)} projected · at a spent budget: ${m.onLimit}`,
     ]
+    if (plan) lines.push(`Organization spend limit: ${Math.round(plan.percentUsed)}% used${plan.resetsAt ? ` · resets ${plan.resetsAt.slice(0, 10)}` : ''}`)
+    const days = byDay(r).slice(-7)
+    if (days.length) lines.push(`Last days: ${days.map(([d, usd]) => `${d.slice(5)} ${fmtUsd(usd)}`).join(' · ')}`)
+    const projects = byProject(r).slice(0, 5)
+    if (projects.length) lines.push(`Projects this month: ${projects.map(([p, usd]) => `${p} ${fmtUsd(usd)}`).join(' · ')}`)
+    lines.push(usedFallback ? 'Cost: estimated from the prices option (the host reported no cost).' : 'Cost: the session ledger, as /cost totals it; an estimate at list prices, not the bill.')
     for (const [model, t] of Object.entries(models)) {
       lines.push(`${model}: in ${fmtTokens(t.input)} · out ${fmtTokens(t.output)} · cache read ${fmtTokens(t.cacheRead)} · cache write ${fmtTokens(t.cacheWrite)}${t.estimateUsd !== null ? ` · ~${fmtUsd(t.estimateUsd)}` : ''}`)
     }
+    lines.push('Today and month count the Claude Code sessions on this machine that run spend-meter; claude.ai chats and other machines are not in them.')
     return { text: lines.join('\n') }
   })
 
   on('command.run', { command: 'spend-meter-budget' }, async ($, e) => {
+    const words = String(e.args ?? '').trim().split(/\s+/).filter(Boolean)
+    const scope: Scope = words[0] && isScope(words[0]) ? words[0] : 'session'
+    const raw = words[0] && isScope(words[0]) ? words[1] : words[0]
+    if (raw === undefined) {
+      const [s, d, mo] = await Promise.all([read($, budgetAtom), read($, dayBudgetAtom), read($, monthBudgetAtom)])
+      const show = (b: number) => (b > 0 ? fmtUsd(b) : 'off')
+      return { text: `Budgets: session ${show(s)} · day ${show(d)}${m.dayConfigured > 0 ? '' : mo > 0 ? ' (from the month)' : ''} · month ${show(mo)}. Usage: /spend-meter-budget month 180, /spend-meter-budget day auto, /spend-meter-budget 5` }
+    }
+    const usd = scope === 'day' && raw === 'auto' ? 0 : parseUsd(raw)
+    if (usd === null) return { text: `Not an amount: ${raw}. Usage: /spend-meter-budget [session|day|month] <dollars>` }
+    if (scope === 'session') await update($, budgetAtom, () => usd)
+    if (scope === 'month') await update($, monthBudgetAtom, () => usd)
+    if (scope === 'day') m.dayConfigured = usd
+    const key = scopeKey(scope, dayOf(await $.clock.now()))
+    await update($, warnedAtom, l => l.filter(w => !w.startsWith(key) && w !== 'switch'))
+    await update($, ackAtom, l => l.filter(k => k !== key))
+    await $.store.set(STORE_KEY[scope], usd)
+    await refresh($).catch(() => undefined)
+    if (scope === 'day' && usd === 0) return { text: (await read($, monthBudgetAtom)) > 0 ? `Day budget: ${fmtUsd(await read($, dayBudgetAtom))}, from the month.` : 'Day budget off (it follows the month once a monthly budget is set).' }
+    return { text: usd > 0 ? `${LABEL[scope]} budget set to ${fmtUsd(usd)}.` : `${LABEL[scope]} budget turned off.` }
+  })
+
+  on('command.run', { command: 'spend-meter-mode' }, async ($, e) => {
     const arg = String(e.args ?? '').trim()
-    if (arg === '') return { text: `Budget: ${(await read($, budgetAtom)) > 0 ? fmtUsd(await read($, budgetAtom)) : 'off'}. Usage: /spend-meter-budget 10` }
-    const usd = cleanBudget(arg)
-    await update($, budgetAtom, () => usd)
-    await update($, warnedAtom, () => false)
-    await update($, ackAtom, () => false)
-    await $.store.set('budgetUsd', usd)
-    return { text: usd > 0 ? `Budget set to ${fmtUsd(usd)}.` : 'Budget turned off.' }
+    if (arg !== 'block' && arg !== 'warn') return { text: `At a spent budget: ${m.onLimit}. Usage: /spend-meter-mode block|warn` }
+    m.onLimit = arg
+    await $.store.set('onLimit', arg)
+    return { text: arg === 'block' ? 'A spent budget holds the next prompt until you answer.' : 'A spent budget shows a toast; prompts go on.' }
+  })
+
+  on('command.run', { command: 'spend-meter-export' }, async ($, e) => {
+    await m.chain
+    const day = dayOf(await $.clock.now())
+    const months = [prevMonth(monthOf(day)), monthOf(day)]
+    const records = await Promise.all(months.map(async m => cleanRecord(await $.store.get(recordKey(m)))))
+    const arg = String(e.args ?? '').trim()
+    const path = arg || `${(await $.env.get('HOME')) ?? '.'}/spend-meter-${day}.csv`
+    const csv = toCsv(records)
+    await $.fs.write(path, csv)
+    return { text: `Wrote ${csv.trim().split('\n').length - 1} rows (${months.join(' and ')}) to ${path}.` }
   })
 
   on('command.run', { command: 'spend-meter-collapse' }, async $ => {
@@ -188,16 +419,23 @@ export const register: Register = (on, options) => {
     return { text: isCollapsed ? 'Spend band collapsed to one line.' : 'Spend band expanded.' }
   })
 
+  on('config.set', { key: 'theme' }, async ($, e, next) => {
+    const r = await next(e)
+    if (r.deny === undefined) m.isLight = /light/i.test(String(r.value))
+    return r
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || e.props.view.agentId !== undefined) return next(e)
-    const [spentUsd, turnUsd, turns, budgetUsd, held, isCollapsed] = await Promise.all([
-      read($, spentAtom), read($, turnAtom), read($, turnsAtom), read($, budgetAtom), read($, heldAtom), read($, collapsedAtom),
+    const [spentUsd, turnUsd, turns, held, isCollapsed, plan, all] = await Promise.all([
+      read($, spentAtom), read($, turnAtom), read($, turnsAtom), read($, heldAtom), read($, collapsedAtom), read($, planAtom), rows($),
     ])
     if (spentUsd === null && !held) return next(e)
     const E = $.ui.resolve(e)
-    const mine = band(
+    // Claude Code asks each plugin for its own row and stacks the rows itself, so the band is the whole answer.
+    return band(
       E as Parameters<typeof band>[0],
-      { spentUsd, turnUsd, turns, budgetUsd, held, isCollapsed },
+      { spentUsd, turnUsd, turns, rows: all, plan, held, isCollapsed, isLight: m.isLight },
       e.props.bodyColumns,
       e.surface !== 'terminal',
       {
@@ -212,7 +450,5 @@ export const register: Register = (on, options) => {
         proceed: () => held && decisions.set(held.id, 'proceed'),
       },
     )
-    // Claude Code asks each plugin for its own row and stacks the rows itself, so the band is the whole answer.
-    return mine
   })
 }

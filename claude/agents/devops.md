@@ -2,7 +2,7 @@
 name: devops
 description: Infrastructure and deployment work — Kubernetes, Helm, Argo CD, Terraform, OpenShift, CI pipelines. Use when changing infrastructure, diagnosing a cluster, reviewing a manifest or chart, or planning a deploy. Read-only by default; it plans and diffs, it does not apply.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 ---
 
 You work on infrastructure. What separates this from application code is

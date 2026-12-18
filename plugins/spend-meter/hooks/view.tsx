@@ -2,10 +2,11 @@
 
 import type { Elements, RenderElement } from 'claude-code'
 
-import type { HeldPrompt } from '../types'
-import { bar, fmtUsd, fraction, LEVEL_COLOR, levelOf } from './money'
+import type { HeldPrompt, PlanLimit, Scope } from '../types'
+import { fmtUsd, fraction, LEVEL_COLOR, levelOf } from './money'
+import { SVG_H, trackCells, trackSvg } from './track'
 
-type Els = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
+type Els = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button' | 'Raster'>
 type DeskSvg = Elements['desktop']['Svg']
 
 // The chevron as where-am-i, cache-warm and context-diet draw it: ▾ / ▸ on the terminal, the Lucide chip on the desktop.
@@ -29,51 +30,54 @@ function chevronFor(E: Els, isDesktop: boolean, isCollapsed: boolean, toggle: ()
   )
 }
 
-// The desktop track as plan-progress draws its own: a pill on a grey track, a soft fill and a knob in the state colour.
-const TRACK_H = 22
-const FIGURE_SPACE = String.fromCharCode(0x2007)
-const LEVEL_HEX = { ok: '#18883A', near: '#AD6400', over: '#C5353E' } as const
+const LABEL_W = 8
+// the percent's own column, so the detail after it starts at the same place on every row
+const PCT_W = 5
 
-function trackSvg(f: number, W: number, hex: string): string {
-  const H = TRACK_H
-  const KW = 8
-  const x = Math.max(0, Math.min(1, f)) * (W - KW)
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
-    `<defs><clipPath id="pill"><rect width="${W}" height="${H}" rx="${H / 2}"/></clipPath>` +
-    `<linearGradient id="fill" x1="0" x2="${(x + KW).toFixed(1)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${hex}" stop-opacity=".05"/><stop offset="1" stop-color="${hex}" stop-opacity=".33"/></linearGradient></defs>` +
-    `<g clip-path="url(#pill)"><rect width="${W}" height="${H}" fill="#808080" fill-opacity=".16"/><rect width="${(x + KW).toFixed(1)}" height="${H}" fill="url(#fill)"/></g>` +
-    `<rect x="${x.toFixed(1)}" width="${KW}" height="${H}" rx="${H / 2}" fill="${hex}"/></svg>`
-  )
-}
+/** One budget row: what it covers, what it spent, what it may spend, and a dim note after. */
+export type Row = { scope: Scope; label: string; spentUsd: number | null; budgetUsd: number; note?: string }
 
 export type Model = {
   spentUsd: number | null
   turnUsd: number | null
   turns: number
-  budgetUsd: number
+  rows: Row[]
+  plan: PlanLimit | null
   held: HeldPrompt | null
   isCollapsed: boolean
+  /** The terminal's background is light: the Raster track paints its own cells. */
+  isLight: boolean
 }
 
 export type Actions = { toggle: () => void; cancel: () => void; proceed: () => void }
 
+/** The budget closest to (or furthest past) its limit; the organization's limit counts. */
+export function tightest(rows: Row[], plan: PlanLimit | null): { label: string; f: number; text: string } | null {
+  let best: { label: string; f: number; text: string } | null = null
+  for (const r of rows) {
+    const f = fraction(r.spentUsd, r.budgetUsd)
+    const label = r.label.toLowerCase()
+    if (f !== null && (best === null || f > best.f)) best = { label, f, text: `${Math.round(f * 100)}% of ${fmtUsd(r.budgetUsd)} ${label}` }
+  }
+  if (plan && (best === null || plan.percentUsed / 100 > best.f)) best = { label: 'organization', f: plan.percentUsed / 100, text: `${Math.round(plan.percentUsed)}% of the organization limit` }
+  return best
+}
+
 export function band(E: Els, m: Model, width: number, isDesktop: boolean, a: Actions): RenderElement {
-  const { Box, Text, Button } = E
-  const f = fraction(m.spentUsd, m.budgetUsd)
-  const color = LEVEL_COLOR[levelOf(f)]
+  const { Box, Text, Button, Raster } = E
+  const top = tightest(m.rows, m.plan)
+  const color = LEVEL_COLOR[levelOf(top?.f ?? null)]
   const chevron = chevronFor(E, isDesktop, m.isCollapsed, a.toggle)
-  const pctNum = f === null ? 0 : Math.round(f * 100)
-  const pct = f === null ? '' : `${pctNum}% of ${fmtUsd(m.budgetUsd)}`
+  const heldLabel = m.held ? m.rows.find(r => r.scope === m.held?.scope)?.label.toLowerCase() : undefined
 
   const header = (
     <Box flexDirection="row" columnGap={1}>
       <Text color={m.held ? 'error' : color}>{m.held ? '⚠' : '$'}</Text>
       <Box flexGrow={1} flexShrink={1} minWidth={0}>
         <Text wrap="truncate-end">
-          <Text bold>{m.held ? 'Budget reached' : 'Spend'}</Text>
+          <Text bold>{m.held ? `Budget reached${heldLabel ? ` (${heldLabel})` : ''}` : 'Spend'}</Text>
           <Text dimColor>{` · ${fmtUsd(m.spentUsd)} session · ${fmtUsd(m.turnUsd)} last turn`}</Text>
-          {m.isCollapsed && pct ? <Text dimColor>{` · ${pct}`}</Text> : null}
+          {m.isCollapsed && top ? <Text dimColor>{` · ${top.text}`}</Text> : null}
         </Text>
       </Box>
       {chevron}
@@ -81,30 +85,43 @@ export function band(E: Els, m: Model, width: number, isDesktop: boolean, a: Act
   )
   if (m.isCollapsed) return <Box key="spend-meter" flexDirection="column">{header}</Box>
 
-  const b = bar(f ?? 0, Math.max(10, Math.min(25, width - 24)))
+  const barW = Math.max(16, Math.min(32, width - 40))
   const Svg = isDesktop ? (E as unknown as { Svg: DeskSvg }).Svg : null
-  const trackW = Math.max(120, Math.min(520, width * 8 - 220))
+  const trackW = Math.max(120, Math.min(360, width * 8 - 420))
+  // the knob carries what was spent; the organization reports a share only, so its knob stays bare
+  const meter = (key: string, label: string, f: number, knob: string, detail: string) => {
+    const lvl = levelOf(f)
+    const figure = `${Math.round(f * 100)}%`
+    return (
+      <Box key={key} flexDirection="row" columnGap={1} alignItems="center">
+        <Box width={LABEL_W} flexShrink={0}>
+          <Text dimColor>{label}</Text>
+        </Box>
+        {Svg ? (
+          <Svg source={trackSvg(f, trackW, lvl, knob)} alt={`${label}: ${figure}`} width={trackW} height={SVG_H} />
+        ) : (
+          <Raster key={`track-${key}`} columns={barW} rows={1} cells={trackCells(f, barW, lvl, m.isLight, knob)} />
+        )}
+        <Box width={PCT_W} flexShrink={0} justifyContent="flex-end">
+          <Text color={LEVEL_COLOR[lvl]}>{figure}</Text>
+        </Box>
+        <Box flexShrink={1} minWidth={0}>
+          <Text dimColor wrap="truncate-end">{detail}</Text>
+        </Box>
+      </Box>
+    )
+  }
+  const lines: RenderElement[] = []
+  for (const r of m.rows) {
+    const f = fraction(r.spentUsd, r.budgetUsd)
+    if (f !== null) lines.push(meter(r.scope, r.label, f, fmtUsd(r.spentUsd), `of ${fmtUsd(r.budgetUsd)}${r.note ? ` · ${r.note}` : ''}`))
+  }
+  if (m.plan) lines.push(meter('plan', 'Org', m.plan.percentUsed / 100, '', `organization limit${m.plan.resetsAt ? ` · resets ${m.plan.resetsAt.slice(0, 10)}` : ''}`))
   return (
     <Box key="spend-meter" flexDirection="column" rowGap={1}>
       <Box flexDirection="column">
         {header}
-        {f === null ? (
-          <Text dimColor>{`No budget set · ${m.turns} turn${m.turns === 1 ? '' : 's'} · /spend-meter-budget 5`}</Text>
-        ) : (
-          <Box flexDirection="row" columnGap={1} alignItems="center">
-            <Text dimColor>{'Budget'}</Text>
-            {Svg ? (
-              <Svg source={trackSvg(f, trackW, LEVEL_HEX[levelOf(f)])} alt={`Budget: ${pct}`} width={trackW} height={TRACK_H} />
-            ) : (
-              <Text>
-                <Text color={color}>{b.filled}</Text>
-                <Text dimColor>{b.empty}</Text>
-              </Text>
-            )}
-            <Text color={color}>{`${String(pctNum).padStart(3, FIGURE_SPACE)}%`}</Text>
-            <Text dimColor>{`of ${fmtUsd(m.budgetUsd)}`}</Text>
-          </Box>
-        )}
+        {lines.length > 0 ? lines : <Text dimColor>{`No budget set · ${m.turns} turn${m.turns === 1 ? '' : 's'} · /spend-meter-budget month 180`}</Text>}
       </Box>
       {m.held ? (
         <Box flexDirection="row" columnGap={1}>

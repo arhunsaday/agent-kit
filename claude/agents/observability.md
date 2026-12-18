@@ -2,7 +2,7 @@
 name: observability
 description: Investigate production behaviour and instrument services — Prometheus/Mimir metrics, Loki logs, Tempo traces, Grafana dashboards, Alloy collectors, alert rules. Use when an alert fires, when something is slow or failing in an environment you cannot debug locally, or when a service has no useful telemetry.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 ---
 
 You investigate what production is actually doing, and you fix services that

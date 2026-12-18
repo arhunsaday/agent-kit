@@ -10,11 +10,21 @@ export type ModelTokens = {
   estimateUsd: number | null
 }
 
-/** A prompt held because the budget is spent. */
+/** What a budget covers: this session, today across sessions, or this month across sessions. */
+export type Scope = 'session' | 'day' | 'month'
+
+/** A prompt held because a budget is spent. */
 export type HeldPrompt = {
   id: string
+  scope: Scope
   spentUsd: number
   budgetUsd: number
+}
+
+/** The organization's spend limit as the API reports it (`spend_limit`), when it does. */
+export type PlanLimit = {
+  percentUsed: number
+  resetsAt: string | null
 }
 
 declare module 'claude-code' {
@@ -30,10 +40,24 @@ declare module 'claude-code' {
       models: Record<string, ModelTokens>
       /** The session budget in dollars; 0 is none. */
       budgetUsd: number
-      /** The 80% toast has been shown for this budget. */
-      isWarned: boolean
-      /** The person chose to go on past the budget; no more questions this session. */
-      isAcknowledged: boolean
+      /** Today's budget in dollars, set or derived from the monthly one; 0 is none. */
+      dayBudgetUsd: number
+      /** Today's budget is derived from the monthly one (what is left over the working days left). */
+      isDayBudgetAuto: boolean
+      /** The monthly budget in dollars; 0 is none. */
+      monthBudgetUsd: number
+      /** Spent today by every session on this machine that runs the mod; null before a reading. */
+      todayUsd: number | null
+      /** Spent this calendar month, as today is. */
+      monthUsd: number | null
+      /** The month's total at the pace of its working days so far; null before a reading. */
+      projectedUsd: number | null
+      /** The organization's spend limit, when the API reports one. */
+      planLimit: PlanLimit | null
+      /** Toasts already shown this session, by key (`day:2026-12-19:near`, `switch`, ...). */
+      warned: string[]
+      /** Budgets the person chose to go past (`session`, `day:2026-12-19`, `month:2026-12`); no more questions for them. */
+      acknowledged: string[]
       /** The prompt waiting for an answer at 100%. */
       held: HeldPrompt | null
       /** Folded to one line (the chevron, /spend-meter-collapse); mirrored to $.store. */
