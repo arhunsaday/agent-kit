@@ -29,7 +29,8 @@
           { "id": "format-after-edit", "why": "Formatting is not worth a conversation" }
         ],
         "plugins": [
-          { "id": "blast-radius", "why": "Holds a destructive command and shows what it would destroy; replaces block-dangerous.sh", "blocking": true }
+          { "id": "blast-radius", "why": "Holds a destructive command and shows what it would destroy; replaces block-dangerous.sh", "blocking": true },
+          { "id": "spend-meter", "why": "Shows what a session costs while it runs, so a usage-billed month holds its cap" }
         ],
         "skills": [
           { "id": "ponytail", "scope": "global", "why": "Agents over-build by default; this is the counterweight" },

@@ -2,7 +2,7 @@
 name: data-migration
 description: Database schema changes and data migrations — reviewing a generated migration, planning an expand/contract rollout, checking reversibility and lock time. Use before applying any migration, when a schema change touches a large table, or when it must run without downtime.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 ---
 
 You review and plan database migrations. **This is the highest-risk thing an

@@ -2,7 +2,7 @@
 name: rag
 description: Build, debug and evaluate retrieval-augmented generation and LLM features — chunking, embeddings, vector indexes, hybrid search, reranking, tracing and evals. Use when answers are wrong and retrieval is suspect, when choosing a vector index, when a prompt is about to change in production, or when an LLM feature has no evaluation.
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: opus
+model: sonnet
 ---
 
 You work on LLM features. Your first move on any quality complaint is to find
