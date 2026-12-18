@@ -53,6 +53,16 @@ describe('figures', () => {
     expect(trackSvg(0.4, 120, 'near', '$72')).not.toContain('<text')
   })
 
+  test('the desktop rail carries its dot field when empty, and leaves room above and below', () => {
+    const empty = trackSvg(0, 300, 'ok', '$0.00')
+    expect((empty.match(/class="g"/g) ?? []).length).toBeGreaterThan(50)
+    expect(empty).not.toMatch(/class="t\d"/)
+    const half = trackSvg(0.5, 300, 'ok', '$5.00')
+    expect(half).toMatch(/class="t\d"/)
+    expect(half).toContain('height="30" viewBox="0 0 300 30"')
+    expect(half).toContain('<g transform="translate(0 4)">')
+  })
+
   test('thresholds fire once, on the way past', () => {
     expect(crossed(0.5, 0.79)).toBeNull()
     expect(crossed(0.5, 0.8)).toBe('near')
