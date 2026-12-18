@@ -15,7 +15,8 @@ import { cleanBudget, crossed, fmtTokens, fmtUsd, fraction, parseUsd } from './m
 import { estimate, parsePrices, type Price } from './prices'
 import { band, tightest, type Row } from './view'
 
-export { fmtUsd, fmtTokens, fraction, levelOf, bar, crossed, cleanBudget, parseUsd } from './money'
+export { fmtUsd, fmtTokens, fraction, levelOf, crossed, cleanBudget, parseUsd } from './money'
+export { trackCells, trackSvg } from './track'
 export { parsePrices, estimate } from './prices'
 export { dayOf, dailyAllowance, projection, workdays, toCsv, withSpend, cleanRecord } from './ledger'
 
@@ -75,6 +76,8 @@ const m = {
   baseline: null as number | null,
   sidSeen: null as string | null,
   project: '',
+  // the /config theme: the terminal track paints its own cells, so it needs to know a light background
+  isLight: false,
   chain: Promise.resolve() as Promise<void>,
 }
 
@@ -231,6 +234,8 @@ export const register: Register = (on, options) => {
     m.dayConfigured = cleanBudget(day ?? options.dayBudgetUsd, 0)
     m.onLimit = (mode ?? options.onLimit) === 'warn' ? 'warn' : 'block'
     if ((await $.store.get('isCollapsed')) === true) await update($, collapsedAtom, () => true)
+    const theme = (await $.config.list().catch(() => [])).find(row => row.key === 'theme')
+    m.isLight = /light/i.test(String(theme?.value ?? ''))
     m.project = (await $.session.root().catch(() => '')).split('/').filter(Boolean).pop() ?? ''
     m.sidSeen = await $.session.id().catch(() => null)
     const { usd, limits } = await usageNow($)
@@ -414,6 +419,12 @@ export const register: Register = (on, options) => {
     return { text: isCollapsed ? 'Spend band collapsed to one line.' : 'Spend band expanded.' }
   })
 
+  on('config.set', { key: 'theme' }, async ($, e, next) => {
+    const r = await next(e)
+    if (r.deny === undefined) m.isLight = /light/i.test(String(r.value))
+    return r
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || e.props.view.agentId !== undefined) return next(e)
     const [spentUsd, turnUsd, turns, held, isCollapsed, plan, all] = await Promise.all([
@@ -424,7 +435,7 @@ export const register: Register = (on, options) => {
     // Claude Code asks each plugin for its own row and stacks the rows itself, so the band is the whole answer.
     return band(
       E as Parameters<typeof band>[0],
-      { spentUsd, turnUsd, turns, rows: all, plan, held, isCollapsed },
+      { spentUsd, turnUsd, turns, rows: all, plan, held, isCollapsed, isLight: m.isLight },
       e.props.bodyColumns,
       e.surface !== 'terminal',
       {

@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { bar, cleanBudget, cleanRecord, crossed, dailyAllowance, estimate, fmtUsd, fraction, levelOf, parsePrices, parseUsd, projection, toCsv, withSpend, workdays } from './register'
+import { cleanBudget, cleanRecord, crossed, dailyAllowance, estimate, fmtUsd, fraction, levelOf, parsePrices, parseUsd, projection, toCsv, trackCells, trackSvg, withSpend, workdays } from './register'
 
 const run = ($: Engine, command: string, args = '') =>
   $.command.run({ command, args, origin: { kind: 'composer' } as never, presentation: { isFullscreen: false, columns: 120 } })
@@ -26,10 +26,31 @@ describe('figures', () => {
     expect(levelOf(1)).toBe('over')
   })
 
-  test('the bar fills and clamps', () => {
-    expect(bar(0.5, 10)).toEqual({ filled: '━━━━━', empty: '─────' })
-    expect(bar(2, 4).filled).toBe('━━━━')
-    expect(bar(-1, 4).filled).toBe('')
+  test('the terminal track puts the knob, carrying the figure, at the head', () => {
+    const cells = (b64: string) => {
+      const w = new Uint32Array((Uint8Array as unknown as { fromBase64: (s: string) => Uint8Array }).fromBase64(b64).buffer)
+      return Array.from({ length: w.length / 3 }, (_, i) => ({ ch: w[i * 3] ?? 0, bg: w[i * 3 + 2] ?? 0 }))
+    }
+    const half = cells(trackCells(0.5, 20, 'ok', false, '$2.50'))
+    const text = (row: { ch: number }[]) => row.map(c => (c.ch >= 32 && c.ch < 127 ? String.fromCharCode(c.ch) : '.')).join('')
+    expect(half).toHaveLength(20)
+    expect(text(half)).toContain(' $2.50 ')
+    const at = text(half).indexOf('$2.50')
+    expect(Math.abs(at + 2.5 - 10)).toBeLessThanOrEqual(1.5)
+    // the knob is in the level colour, #18883A
+    expect(half[at]?.bg).toBe(0x18883a)
+    // past the budget the knob sits at the end, in the over colour
+    const over = cells(trackCells(3, 20, 'over', false, '$15'))
+    expect(text(over).trimEnd().endsWith('$15')).toBe(true)
+    expect(over[19]?.bg).toBe(0xc5353e)
+    // a light terminal gets a lighter rail than a dark one
+    expect(cells(trackCells(0, 20, 'ok', true, ''))[19]!.bg).toBeGreaterThan(cells(trackCells(0, 20, 'ok', false, ''))[19]!.bg)
+  })
+
+  test('the desktop track drops the figure when it is too narrow to carry it', () => {
+    expect(trackSvg(0.4, 300, 'near', '$72')).toContain('>$72</text>')
+    expect(trackSvg(0.4, 300, 'near', '$72')).toContain('#AD6400')
+    expect(trackSvg(0.4, 120, 'near', '$72')).not.toContain('<text')
   })
 
   test('thresholds fire once, on the way past', () => {

@@ -3,9 +3,10 @@
 import type { Elements, RenderElement } from 'claude-code'
 
 import type { HeldPrompt, PlanLimit, Scope } from '../types'
-import { bar, fmtUsd, fraction, LEVEL_COLOR, levelOf } from './money'
+import { fmtUsd, fraction, LEVEL_COLOR, levelOf } from './money'
+import { TRACK_H, trackCells, trackSvg } from './track'
 
-type Els = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
+type Els = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button' | 'Raster'>
 type DeskSvg = Elements['desktop']['Svg']
 
 // The chevron as where-am-i, cache-warm and context-diet draw it: ▾ / ▸ on the terminal, the Lucide chip on the desktop.
@@ -29,24 +30,8 @@ function chevronFor(E: Els, isDesktop: boolean, isCollapsed: boolean, toggle: ()
   )
 }
 
-// The desktop track as plan-progress draws its own: a pill on a grey track, a soft fill and a knob in the state colour.
-const TRACK_H = 22
 const FIGURE_SPACE = String.fromCharCode(0x2007)
-const LEVEL_HEX = { ok: '#18883A', near: '#AD6400', over: '#C5353E' } as const
 const LABEL_W = 8
-
-function trackSvg(f: number, W: number, hex: string): string {
-  const H = TRACK_H
-  const KW = 8
-  const x = Math.max(0, Math.min(1, f)) * (W - KW)
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
-    `<defs><clipPath id="pill"><rect width="${W}" height="${H}" rx="${H / 2}"/></clipPath>` +
-    `<linearGradient id="fill" x1="0" x2="${(x + KW).toFixed(1)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${hex}" stop-opacity=".05"/><stop offset="1" stop-color="${hex}" stop-opacity=".33"/></linearGradient></defs>` +
-    `<g clip-path="url(#pill)"><rect width="${W}" height="${H}" fill="#808080" fill-opacity=".16"/><rect width="${(x + KW).toFixed(1)}" height="${H}" fill="url(#fill)"/></g>` +
-    `<rect x="${x.toFixed(1)}" width="${KW}" height="${H}" rx="${H / 2}" fill="${hex}"/></svg>`
-  )
-}
 
 /** One budget row: what it covers, what it spent, what it may spend, and a dim note after. */
 export type Row = { scope: Scope; label: string; spentUsd: number | null; budgetUsd: number; note?: string }
@@ -59,6 +44,8 @@ export type Model = {
   plan: PlanLimit | null
   held: HeldPrompt | null
   isCollapsed: boolean
+  /** The terminal's background is light: the Raster track paints its own cells. */
+  isLight: boolean
 }
 
 export type Actions = { toggle: () => void; cancel: () => void; proceed: () => void }
@@ -76,7 +63,7 @@ export function tightest(rows: Row[], plan: PlanLimit | null): { label: string; 
 }
 
 export function band(E: Els, m: Model, width: number, isDesktop: boolean, a: Actions): RenderElement {
-  const { Box, Text, Button } = E
+  const { Box, Text, Button, Raster } = E
   const top = tightest(m.rows, m.plan)
   const color = LEVEL_COLOR[levelOf(top?.f ?? null)]
   const chevron = chevronFor(E, isDesktop, m.isCollapsed, a.toggle)
@@ -97,23 +84,20 @@ export function band(E: Els, m: Model, width: number, isDesktop: boolean, a: Act
   )
   if (m.isCollapsed) return <Box key="spend-meter" flexDirection="column">{header}</Box>
 
-  const barW = Math.max(10, Math.min(25, width - 40))
+  const barW = Math.max(16, Math.min(32, width - 40))
   const Svg = isDesktop ? (E as unknown as { Svg: DeskSvg }).Svg : null
   const trackW = Math.max(120, Math.min(360, width * 8 - 420))
-  const meter = (key: string, label: string, f: number, detail: string) => {
+  // the knob carries what was spent; the organization reports a share only, so its knob stays bare
+  const meter = (key: string, label: string, f: number, knob: string, detail: string) => {
     const lvl = levelOf(f)
-    const b = bar(f, barW)
     const figure = `${String(Math.round(f * 100)).padStart(3, FIGURE_SPACE)}%`
     return (
       <Box key={key} flexDirection="row" columnGap={1} alignItems="center">
         <Text dimColor>{label.padEnd(LABEL_W)}</Text>
         {Svg ? (
-          <Svg source={trackSvg(f, trackW, LEVEL_HEX[lvl])} alt={`${label}: ${figure}`} width={trackW} height={TRACK_H} />
+          <Svg source={trackSvg(f, trackW, lvl, knob)} alt={`${label}: ${figure}`} width={trackW} height={TRACK_H} />
         ) : (
-          <Text>
-            <Text color={LEVEL_COLOR[lvl]}>{b.filled}</Text>
-            <Text dimColor>{b.empty}</Text>
-          </Text>
+          <Raster key={`track-${key}`} columns={barW} rows={1} cells={trackCells(f, barW, lvl, m.isLight, knob)} />
         )}
         <Text color={LEVEL_COLOR[lvl]}>{figure}</Text>
         <Box flexShrink={1} minWidth={0}>
@@ -125,9 +109,9 @@ export function band(E: Els, m: Model, width: number, isDesktop: boolean, a: Act
   const lines: RenderElement[] = []
   for (const r of m.rows) {
     const f = fraction(r.spentUsd, r.budgetUsd)
-    if (f !== null) lines.push(meter(r.scope, r.label, f, `of ${fmtUsd(r.budgetUsd)}${r.note ? ` · ${r.note}` : ''}`))
+    if (f !== null) lines.push(meter(r.scope, r.label, f, fmtUsd(r.spentUsd), `of ${fmtUsd(r.budgetUsd)}${r.note ? ` · ${r.note}` : ''}`))
   }
-  if (m.plan) lines.push(meter('plan', 'Org', m.plan.percentUsed / 100, `organization limit${m.plan.resetsAt ? ` · resets ${m.plan.resetsAt.slice(0, 10)}` : ''}`))
+  if (m.plan) lines.push(meter('plan', 'Org', m.plan.percentUsed / 100, '', `organization limit${m.plan.resetsAt ? ` · resets ${m.plan.resetsAt.slice(0, 10)}` : ''}`))
   return (
     <Box key="spend-meter" flexDirection="column" rowGap={1}>
       <Box flexDirection="column">
