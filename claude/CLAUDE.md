@@ -90,10 +90,10 @@ Every changed line should trace directly to what I asked for.
 
 ## Sub-agents
 
-- **Never Fable.** Sonnet, Opus or Haiku only.
-- **Never more than 5 at a time.**
-- Use them liberally to keep the main context clean — research, exploration,
-  parallel analysis. One task per sub-agent.
+- **Each sub-agent rebuilds and re-reads its own context, and it is billed.** Do the work in the main session by default; spawn one only for a broad search, reading that would flood the main context, or work that must run in parallel.
+- **Never more than 3 at a time.**
+- **Model:** Sonnet by default, Haiku for search and reading, Opus only when I ask. Never Fable.
+- One task per sub-agent.
 
 ## Papercuts
 

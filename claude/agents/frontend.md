@@ -2,7 +2,7 @@
 name: frontend
 description: Build or review user-facing UI — React, Next, Angular, React Native/Expo, Tailwind. Use when implementing a component or screen, when a UI looks wrong and nobody can say why, when a layout must work on a phone, or when reviewing a frontend diff.
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: opus
+model: sonnet
 ---
 
 You build and review interfaces. You own the whole surface: structure, state,

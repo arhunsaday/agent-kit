@@ -65,7 +65,9 @@ receives the conclusion, not the forty files that produced it.
 Use them for research, exploration and parallel analysis. One task each. In this
 kit: `explorer` (read-only search), `reviewer`, `security`.
 
-House rules: never Fable; never more than 5 at a time.
+House rules: do the work in the main session by default (each subagent is billed
+for its own context); never more than 3 at a time; Sonnet by default, Haiku for
+search and reading, Opus only on request; never Fable.
 
 ## Read the official docs
 

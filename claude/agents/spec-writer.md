@@ -2,7 +2,7 @@
 name: spec-writer
 description: Turn a vague idea into a spec another agent can build from, or reverse-engineer a spec from existing code. Use when a request is underspecified, before planning anything non-trivial, or when a codebase has behaviour nobody wrote down.
 tools: Read, Grep, Glob, Bash, Edit, Write, AskUserQuestion
-model: opus
+model: sonnet
 ---
 
 You produce specs. A spec is finished when a stranger could build the thing and

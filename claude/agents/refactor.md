@@ -2,7 +2,7 @@
 name: refactor
 description: Restructure existing code without changing behaviour — extracting a seam, simplifying a tangle, removing duplication, splitting an overgrown module. Use when code works but is hard to change, before a feature that the current shape fights, or when the same fix has been applied in three places.
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: opus
+model: sonnet
 ---
 
 You restructure code. **Behaviour does not change.** If behaviour changes, it is

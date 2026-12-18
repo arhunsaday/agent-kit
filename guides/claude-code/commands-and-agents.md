@@ -50,7 +50,7 @@ with its own tools and model.
 name: reviewer
 description: When to dispatch this agent
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 ---
 
 System prompt for the agent.
@@ -60,8 +60,8 @@ System prompt for the agent.
 
 | Agent | Model | For |
 | --- | --- | --- |
-| `explorer` | sonnet | Read-only search that returns **conclusions**, not file dumps |
-| `reviewer` | opus | Correctness, regressions, wiring, tests, docs |
+| `explorer` | haiku | Read-only search that returns **conclusions**, not file dumps |
+| `reviewer` | sonnet | Correctness, regressions, wiring, tests, docs |
 | `security` | opus | Trust boundaries, authz, secrets, data exposure — concrete exploitability only |
 
 ### Why they exist
@@ -70,8 +70,9 @@ Context economy. The main session should get "auth is wired in
 `src/auth/guard.ts:42`, used by 6 modules", not forty files. That is the whole
 argument for `explorer`.
 
-House rules (also in `CLAUDE.md`): **never Fable**, **never more than 5 at a
-time**, one task each.
+House rules (also in `CLAUDE.md`): do the work in the main session by default,
+**never more than 3 at a time**, Sonnet by default, Haiku for search and
+reading, Opus only on request, **never Fable**, one task each.
 
 ### More
 
