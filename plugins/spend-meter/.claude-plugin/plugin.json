@@ -1,13 +1,19 @@
 {
   "name": "spend-meter",
-  "version": "0.2.3",
-  "description": "Session and per-turn cost above the prompt with a budget bar, a toast at 80% and a confirmation before the next prompt at 100%; collapses to one line.",
+  "version": "0.3.0",
+  "description": "Session, daily and monthly Claude Code spend above the prompt, shared across sessions: budgets that warn or hold the next prompt, a month-end projection, the organization spend limit, costly-turn alerts, a switch to Sonnet near the limit and a CSV export.",
   "author": {
     "name": "Arhun Saday",
     "url": "https://arhun.fr"
   },
   "license": "MIT",
-  "keywords": ["mod", "cost", "budget", "usage", "collapsible"],
+  "keywords": [
+    "mod",
+    "cost",
+    "budget",
+    "usage",
+    "collapsible"
+  ],
   "types": "./types/index.d.ts",
   "userConfig": {
     "budgetUsd": {
@@ -15,6 +21,52 @@
       "title": "Session budget (US dollars)",
       "description": "The budget the bar fills toward. 0 turns the budget off (the cost still shows). /spend-meter-budget changes it for later sessions too.",
       "default": 5,
+      "min": 0
+    },
+    "dayBudgetUsd": {
+      "type": "number",
+      "title": "Daily budget (US dollars)",
+      "description": "0 derives it from the monthly budget: what is left, shared over the working days left. /spend-meter-budget day changes it.",
+      "default": 0,
+      "min": 0
+    },
+    "monthBudgetUsd": {
+      "type": "number",
+      "title": "Monthly budget (US dollars)",
+      "description": "Across every session on this machine that runs the mod, reset on the 1st. 0 turns it off. /spend-meter-budget month changes it.",
+      "default": 0,
+      "min": 0
+    },
+    "onLimit": {
+      "type": "string",
+      "title": "At a spent budget",
+      "description": "block holds the next prompt until you answer; warn shows a toast only. /spend-meter-mode changes it.",
+      "default": "block",
+      "options": [
+        "block",
+        "warn"
+      ]
+    },
+    "switchToSonnetAt": {
+      "type": "number",
+      "title": "Switch to Sonnet at (% of the tightest budget)",
+      "description": "An Opus session moves to Sonnet once, past this share of a budget or of the organization limit. 0 turns it off.",
+      "default": 80,
+      "min": 0,
+      "max": 100
+    },
+    "turnAlertUsd": {
+      "type": "number",
+      "title": "Costly turn alert (US dollars)",
+      "description": "A toast when one turn costs this much or more. 0 turns it off.",
+      "default": 1,
+      "min": 0
+    },
+    "contextAlertTokens": {
+      "type": "number",
+      "title": "Large context alert (tokens)",
+      "description": "A toast, once a session, when the context passes this size. 0 turns it off.",
+      "default": 200000,
       "min": 0
     },
     "prices": {
