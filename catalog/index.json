@@ -2543,7 +2543,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "1.0.0",
+        "version": "1.0.1",
         "category": "mod"
       },
       "tags": [
@@ -2572,7 +2572,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "1.1.0",
+        "version": "1.1.1",
         "category": "mod"
       },
       "tags": [
@@ -2631,7 +2631,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "1.4.0",
+        "version": "1.4.4",
         "category": "mod"
       },
       "tags": [
@@ -2660,7 +2660,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "mod"
       },
       "tags": [
@@ -2690,7 +2690,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.3.1",
+        "version": "0.3.2",
         "category": "mod"
       },
       "tags": [
@@ -2720,7 +2720,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.2.3",
         "category": "mod"
       },
       "tags": [
@@ -2750,7 +2750,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "mod"
       },
       "tags": [
@@ -2779,7 +2779,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "mod"
       },
       "tags": [
@@ -2809,7 +2809,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "1.1.1",
+        "version": "1.1.2",
         "category": "mod"
       },
       "tags": [
@@ -2867,7 +2867,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "mod"
       },
       "tags": [
@@ -2897,7 +2897,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "mod"
       },
       "tags": [
@@ -2911,7 +2911,7 @@
       "id": "plugin:spend-meter",
       "type": "plugin",
       "name": "spend-meter@arhun-plugins",
-      "description": "Session and per-turn cost above the prompt with a budget bar, a toast at 80% and a confirmation before the next prompt at 100%; collapses to one line",
+      "description": "Session, daily and monthly Claude Code spend above the prompt, shared across sessions: budgets that warn or hold the next prompt, a month-end projection, the organization spend limit, costly-turn alerts, a switch to Sonnet near the limit and a CSV export.",
       "source": "https://github.com/arhunsaday/agent-kit/blob/main/plugins/spend-meter",
       "scope": "global",
       "harnesses": [
@@ -2926,7 +2926,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.3.0",
         "category": "mod"
       },
       "tags": [
@@ -2956,7 +2956,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "1.1.0",
+        "version": "1.1.3",
         "category": "mod"
       },
       "tags": [

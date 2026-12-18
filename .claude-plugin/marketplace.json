@@ -162,7 +162,7 @@
     {
       "name": "spend-meter",
       "source": "./plugins/spend-meter",
-      "description": "Session and per-turn cost above the prompt with a budget bar, a toast at 80% and a confirmation before the next prompt at 100%; collapses to one line",
+      "description": "Session, daily and monthly Claude Code spend above the prompt, shared across sessions: budgets that warn or hold the next prompt, a month-end projection, the organization spend limit, costly-turn alerts, a switch to Sonnet near the limit and a CSV export.",
       "category": "mod",
       "tags": [
         "mod",

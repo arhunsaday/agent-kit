@@ -1,38 +1,74 @@
 # spend-meter
 
-What this session has cost, and what the last turn cost, above the prompt, against a budget you set.
+What Claude Code costs, above the prompt, against a session, a daily and a monthly budget. It is built for usage-based plans with a monthly limit that resets on the 1st.
 
 ```
 $ Spend · $3.91 session · $0.18 last turn                  ▾
-Budget ━━━━━━━━━━━━━━━━──── 78% of $5.00
+Session ━━━━━━━━━━━━━━━━━━━━──── 78% of $5.00
+Today   ━━━━━━━━━─────────────── 38% of $8.50 · from the month
+Month   ━━━━━━━━━━━━━━────────── 57% of $180 · $214 projected
+Org     ━━━━━━━━━━━━──────────── 52% organization limit · resets 2027-01-01
 ```
 
-- **80%** of the budget: a toast, once.
-- **100%**: the next prompt is held. **Cancel prompt** drops it; **Continue anyway** sends it and stops asking for the rest of the session. A session with no screen (`claude -p`) drops the prompt instead.
+- **Today and Month add up every session on the machine** (terminal, desktop app, worktrees) that runs the mod, through a ledger they share.
+- **Daily budget from the month**: unless you set one, today may spend what is left of the month divided by the working days left (Monday to Friday, plus today).
+- **Projection**: the month's total if the rest of its working days spend as the ones so far did.
+- **Org** is the organization's spend limit as the API reports it (`spend_limit`), shown only when it does.
+- **80%** of a budget: a toast, once. **100%**: with `onLimit: block` (the default), the next prompt is held. **Cancel prompt** drops it; **Continue anyway** sends it and stops asking about the budgets spent now (the day's again tomorrow, the month's next month). With `onLimit: warn`, only a toast. A session with no screen (`claude -p`, a scheduled task) drops the prompt instead.
+- **Switch to Sonnet**: past `switchToSonnetAt` (80%) of the tightest budget, an Opus session moves to Sonnet once, with a toast; `/model opus` goes back.
+- **Costly turn**: a toast when one turn costs `turnAlertUsd` ($1) or more. **Large context**: a toast once a session past `contextAlertTokens` (200k), since the whole context is re-read on every request.
 - The chevron, or `/spend-meter-collapse`, folds the band to one line. The choice is kept across sessions.
 
 ## Install
 
 ```
-/plugin marketplace add arhunsaday/claude-plugins
+/plugin marketplace add arhunsaday/agent-kit
 /plugin install spend-meter@arhun-plugins
+```
+
+Then set the monthly budget to your plan's limit:
+
+```
+/spend-meter-budget month 180
 ```
 
 ## Where the numbers come from
 
-The cost is the host's own ledger, `$.session.usage().cost.usd`, which is what `/cost` totals. No price table is needed, and none is guessed. A turn's cost is the ledger before and after it. Tokens by model (input, output, cache read, cache write) come from each finished turn and are listed by `/spend-meter`.
+The session cost is the host's own ledger, `$.session.usage().cost.usd`, which is what `/cost` totals: list prices, an estimate and not the bill. No price table is needed, and none is guessed. A turn's cost is the ledger before and after it. Tokens by model (input, output, cache read, cache write) come from each finished turn and are listed by `/spend-meter`.
+
+Each session adds what its ledger grows by to a record of the month in the plugin's store (`month:YYYY-MM`: dollars by local day and session id, and each session's project folder). Writes are versioned, so parallel sessions never lose each other's spend. After a `/clear` the session's total starts over and keeps counting; after a resume, the total it brings was counted by the process that spent it. Records older than last month are deleted.
 
 Only when the host keeps no ledger does the mod estimate, from those tokens and the `prices` option. **That table ships empty**: list prices change, and a wrong figure would pass for a measurement. Fill it in from your provider's price page and verify it (`hooks/prices.ts` explains the format). A model with no price adds nothing to the estimate.
 
 ## Limits
 
-- The ledger is the session's, so the budget covers subagents' calls the host counts; the "last turn" figure is the main loop's turn only.
-- After a resume, the ledger decides what "session" means.
-- The 100% question holds a prompt in the band; a prompt a plugin or a command submits is not held.
-- The band is drawn with the host's own text, on every surface; the desktop chevron chip and SVG variants are not drawn.
+- Today and Month count only Claude Code sessions on this machine that run the mod. claude.ai chats, other machines and sessions without the mod are not in them. Your plan's usage page is the reference; Org, when the API reports it, is the closest figure here.
+- The session ledger covers subagents' calls the host counts; the "last turn" figure is the main loop's turn only.
+- The 100% question holds a prompt in the band; a prompt a plugin or a command submits is not held, and a turn already running is not stopped.
+- Days are local calendar days.
+- The band is drawn with the host's own text on the terminal, and with the host's SVG track on the desktop.
 
 ## Commands and options
 
-`/spend-meter` (report), `/spend-meter-budget <dollars>` (0 = off, remembered), `/spend-meter-collapse`. Options: `budgetUsd` (default 5), `prices` (JSON, default empty).
+| Command | Does |
+|---|---|
+| `/spend-meter` | Session, today, month, projection, the last days, projects this month, tokens by model |
+| `/spend-meter-budget [session\|day\|month] <dollars>` | Sets a budget (0 = off; `day auto` follows the month). No scope means the session. Remembered. |
+| `/spend-meter-mode block\|warn` | What a spent budget does. Remembered. |
+| `/spend-meter-export [path]` | Writes this month and the last to CSV (`date,project,session,usd`), by default `~/spend-meter-<date>.csv` |
+| `/spend-meter-collapse` | Folds or opens the band |
+
+| Option | Default | |
+|---|---|---|
+| `budgetUsd` | 5 | Session budget; 0 = off |
+| `dayBudgetUsd` | 0 | Daily budget; 0 = from the monthly budget |
+| `monthBudgetUsd` | 0 | Monthly budget; 0 = off |
+| `onLimit` | `block` | `block` or `warn` |
+| `switchToSonnetAt` | 80 | % of the tightest budget; 0 = never |
+| `turnAlertUsd` | 1 | Costly turn alert; 0 = off |
+| `contextAlertTokens` | 200000 | Large context alert; 0 = off |
+| `prices` | empty | Fallback price table (JSON), only without the host ledger |
+
+A command's value is stored and wins over the option.
 
 Develop with `claude --plugin-dir plugins/spend-meter`, test with `claude plugin test plugins/spend-meter`.

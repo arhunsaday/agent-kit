@@ -32,7 +32,12 @@ export function crossed(before: number | null, after: number | null): 'near' | '
   return null
 }
 
-export const cleanBudget = (v: unknown): number => {
-  const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/^\$/, '').trim())
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 5
+/** A dollar amount as typed (`12`, `$12.50`), rounded to cents; null when it is not a non-negative number. */
+export const parseUsd = (v: unknown): number | null => {
+  const s = typeof v === 'number' ? String(v) : String(v ?? '').replace(/^\$/, '').trim()
+  if (s === '') return null
+  const n = Number(s)
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null
 }
+
+export const cleanBudget = (v: unknown, fallback = 5): number => parseUsd(v) ?? fallback
