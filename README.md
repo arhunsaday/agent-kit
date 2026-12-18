@@ -43,6 +43,7 @@ In Claude Code, add the marketplace once and install from it:
 | [scope-fence](plugins/scope-fence) | mod | Holds Write, Edit and MultiEdit outside the paths you declare (.claude/fence.json or /scope-fence); Allow once or Block. |
 | [context-diet](plugins/context-diet) | mod | Flags big tool results and files read 3+ times, suggests /compact past a context threshold; a band lists the top offenders. |
 | [spend-meter](plugins/spend-meter) | mod | Session, daily and monthly spend shared across sessions: budgets that warn or hold the next prompt, a month-end projection, the organization limit, a switch to Sonnet near the limit, CSV export. |
+| [subagent-guard](plugins/subagent-guard) | mod | Refuses a sub-agent past 3 running at once, and asks before one starts on Opus or Fable, or moves it to Sonnet. |
 | [preflight](plugins/preflight) | plugin | Lets Claude drive the Preflight CLI: audit your setup, install resources and loadouts with a dry run first, share or import a setup. |
 
 ## What is in it

@@ -172,6 +172,18 @@
       ]
     },
     {
+      "name": "subagent-guard",
+      "source": "./plugins/subagent-guard",
+      "description": "Keeps sub-agents from multiplying the bill: refuses a spawn past a number running at once, and asks before one starts on Opus or Fable (or moves it to Sonnet)",
+      "category": "mod",
+      "tags": [
+        "mod",
+        "cost",
+        "subagents",
+        "budget"
+      ]
+    },
+    {
       "name": "where-am-i",
       "source": "./plugins/where-am-i",
       "description": "A live recap above the prompt: goal, what Claude is doing now, next step and what waits on you",
