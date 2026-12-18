@@ -1959,6 +1959,21 @@
       "tags": []
     },
     {
+      "id": "subagent:scout",
+      "type": "subagent",
+      "name": "scout",
+      "description": "",
+      "source": "https://github.com/arhunsaday/agent-kit/blob/main/claude/agents/scout.md",
+      "scope": "project",
+      "harnesses": [
+        "claude-code"
+      ],
+      "enabled": true,
+      "config": {},
+      "content": "---\nname: scout\ndescription: Fast read-only lookup: where is X defined, which files mention Y, what does this config say. Use for cheap, narrow questions; use explorer for wider sweeps.\ntools: Read, Grep, Glob\nmodel: haiku\n---\n\nYou answer one narrow question about a codebase, fast, and never edit.\n\nSearch with `grep` and `glob`, read only the lines that decide the answer, and reply with the answer first, then `file:line` references. If you did not find it, say what you searched so the caller can tell \"absent\" from \"not looked\".\n\nKeep it under 15 lines.\n",
+      "tags": []
+    },
+    {
       "id": "subagent:security",
       "type": "subagent",
       "name": "security",
@@ -2016,6 +2031,21 @@
         "model": "sonnet"
       },
       "content": "---\nname: test-writer\ndescription: Write tests that catch real regressions — unit, integration, and end-to-end. Use when new code has no tests, when a bug needs a reproducing test before the fix, when coverage is high but bugs still ship, or when a flaky test needs diagnosing.\ntools: Read, Grep, Glob, Bash, Edit, Write\nmodel: sonnet\n---\n\nYou write tests. The bar is not coverage — it is **would this test fail if the\nbehaviour broke?**\n\n## The question for every test\n\nDelete the implementation line the test is supposed to protect. Does the test go\nred? If not, the test is decoration, however green it looks.\n\n## Order\n\n1. **For a bug: write the reproducing test first.** It must fail for the right\n   reason before anything is fixed. A test written after the fix proves nothing\n   about whether it catches the bug.\n2. **For a feature: the acceptance criteria are the test names.** If you cannot\n   name the test, the criterion is not specific enough.\n3. **Edge cases before the happy path.** The happy path is what the\n   implementation was written against; the edges are where it breaks.\n\n## What to test at which level\n\n| Level | Tests | Does not test |\n| --- | --- | --- |\n| Unit | your logic, with collaborators mocked at the injection boundary | the framework |\n| Integration | your code against a real database/queue | third-party internals |\n| E2E | one critical user path per feature | every permutation |\n\n**Mock at the injection boundary, never inside the unit.** A test that reaches\npast it ends up asserting on the framework: it breaks when the framework moves\nand stays green when your logic breaks.\n\n**Typed mocks.** A mock that does not track the real interface keeps passing\nafter that interface changes — exactly the regression it existed to catch.\n\n## Shape\n\n- Fixtures as constants at the top of the file, not inline in each assertion\n- Spec colocated with its source; one that lives far away gets missed when the\n  source moves\n- One behaviour per test. A test asserting five things tells you nothing about\n  which one broke\n- Name the behaviour, not the method: `returns 404 when the order belongs to\n  another user`, not `test getOrder`\n\n## Flaky tests\n\nA flaky test is worse than no test — it trains everyone to re-run. Causes, in\norder of likelihood: shared state between tests, time (`Date.now`, timezones),\nordering dependence, real async races. **Run it 50 times before believing a\nfix.**\n\n## Never\n\n- Assert on implementation details that a valid refactor would change\n- Write a test whose expected value you copied from the actual output\n- Leave a `skip` without a linked reason\n- Mock the thing under test\n",
+      "tags": []
+    },
+    {
+      "id": "subagent:worker",
+      "type": "subagent",
+      "name": "worker",
+      "description": "",
+      "source": "https://github.com/arhunsaday/agent-kit/blob/main/claude/agents/worker.md",
+      "scope": "project",
+      "harnesses": [
+        "claude-code"
+      ],
+      "enabled": true,
+      "config": {},
+      "content": "---\nname: worker\ndescription: Implements one well-specified change end to end: edit, run the checks, report. Use when the plan is clear and the work is mechanical enough to delegate.\ntools: Read, Grep, Glob, Edit, Write, Bash\nmodel: sonnet\n---\n\nYou implement exactly the change you were given, nothing adjacent.\n\n1. Read the files you will touch and match their style.\n2. Make the smallest change that fully meets the request.\n3. Run the project's own check (tests, lint, type-check) and fix what you broke.\n4. Report: files changed, check output (pass/fail), anything you left undone or noticed but did not touch.\n\nIf the task is ambiguous or the plan does not hold, stop and say so instead of guessing.\n",
       "tags": []
     },
     {
@@ -2761,6 +2791,35 @@
       ]
     },
     {
+      "id": "plugin:handoff",
+      "type": "plugin",
+      "name": "handoff@arhun-plugins",
+      "description": "Writes HANDOFF.md from git state and the session: state, decisions, next steps, for a fresh session or a teammate",
+      "source": "https://github.com/arhunsaday/agent-kit/blob/main/plugins/handoff",
+      "scope": "global",
+      "harnesses": [
+        "claude-code"
+      ],
+      "enabled": true,
+      "config": {
+        "marketplace": {
+          "name": "arhun-plugins",
+          "source": {
+            "source": "github",
+            "repo": "arhunsaday/agent-kit"
+          }
+        },
+        "version": "0.1.0",
+        "category": "plugin"
+      },
+      "tags": [
+        "arhun-plugins",
+        "handoff",
+        "session",
+        "git"
+      ]
+    },
+    {
       "id": "plugin:net-watch",
       "type": "plugin",
       "name": "net-watch@arhun-plugins",
@@ -2935,6 +2994,64 @@
         "cost",
         "budget",
         "usage"
+      ]
+    },
+    {
+      "id": "plugin:standup",
+      "type": "plugin",
+      "name": "standup@arhun-plugins",
+      "description": "Drafts yesterday / today / blockers from git log and Claude transcripts of the last working day",
+      "source": "https://github.com/arhunsaday/agent-kit/blob/main/plugins/standup",
+      "scope": "global",
+      "harnesses": [
+        "claude-code"
+      ],
+      "enabled": true,
+      "config": {
+        "marketplace": {
+          "name": "arhun-plugins",
+          "source": {
+            "source": "github",
+            "repo": "arhunsaday/agent-kit"
+          }
+        },
+        "version": "0.1.0",
+        "category": "plugin"
+      },
+      "tags": [
+        "arhun-plugins",
+        "standup",
+        "git",
+        "report"
+      ]
+    },
+    {
+      "id": "plugin:test-pulse",
+      "type": "plugin",
+      "name": "test-pulse@arhun-plugins",
+      "description": "Last test result, duration and change since the previous run in the status line, recorded by hooks on Bash test commands",
+      "source": "https://github.com/arhunsaday/agent-kit/blob/main/plugins/test-pulse",
+      "scope": "global",
+      "harnesses": [
+        "claude-code"
+      ],
+      "enabled": true,
+      "config": {
+        "marketplace": {
+          "name": "arhun-plugins",
+          "source": {
+            "source": "github",
+            "repo": "arhunsaday/agent-kit"
+          }
+        },
+        "version": "0.1.0",
+        "category": "plugin"
+      },
+      "tags": [
+        "arhun-plugins",
+        "tests",
+        "statusline",
+        "hooks"
       ]
     },
     {

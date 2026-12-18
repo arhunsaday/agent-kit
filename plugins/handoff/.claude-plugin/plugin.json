@@ -1,0 +1,15 @@
+{
+  "name": "handoff",
+  "version": "0.1.0",
+  "description": "Writes HANDOFF.md from git state and the session: state, decisions, next steps, for a fresh session or a teammate",
+  "author": {
+    "name": "Arhun Saday",
+    "url": "https://arhun.fr"
+  },
+  "license": "MIT",
+  "keywords": [
+    "handoff",
+    "session",
+    "git"
+  ]
+}

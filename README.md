@@ -38,6 +38,9 @@ In Claude Code, add the marketplace once and install from it:
 | [bureau](plugins/bureau) | mod | Le Bureau des agents in a side pane: its pixel-art office and engine, playing your session's agents. |
 | [secret-guard](plugins/secret-guard) | mod | Holds Write, Edit and Bash calls that would put API keys, tokens, private keys or .env contents on disk or on the network; masked preview, allow once. |
 | [decision-log](plugins/decision-log) | mod | Spots decisions in your prompts (French and English) and appends them to DECISIONS.md; a band shows the last one. |
+| [handoff](plugins/handoff) | plugin | `/handoff` writes HANDOFF.md from git state and the session: state, decisions, next steps. |
+| [standup](plugins/standup) | plugin | `/standup` drafts yesterday / today / blockers from git log and Claude transcripts. |
+| [test-pulse](plugins/test-pulse) | plugin | Last test result, duration and change since the previous run in the status line. |
 | [change-ledger](plugins/change-ledger) | mod | Files Claude touched with +/- lines, and a button that asks Claude to commit exactly that batch. |
 | [net-watch](plugins/net-watch) | mod | Lists the domains a session contacts; allow or deny each in .claude/net-watch.json, and denied ones are blocked on the next call. |
 | [scope-fence](plugins/scope-fence) | mod | Holds Write, Edit and MultiEdit outside the paths you declare (.claude/fence.json or /scope-fence); Allow once or Block. |
@@ -53,7 +56,7 @@ In Claude Code, add the marketplace once and install from it:
 | Skills (mine)      | **56**  | communication · delivery · quality · architecture · design · stack · ai · ops · tools |
 | Hooks              | 9       | 3 blocking by default (secret reads, protected files, red-tests-no-PR); `block-dangerous` is deprecated |
 | Slash commands     | 3       | papercut · skills-sync · session-audit |
-| Subagents          | 11      | specialised roles in `claude/agents/` |
+| Subagents          | 13      | specialised roles in `claude/agents/` |
 | Instincts          | 5       | reviewed, situational lessons for the project template |
 | Tool pointers      | 9       | Claude · Codex · Cursor · Copilot · Gemini · Windsurf · Zed · Cline · Aider |
 | Loadouts           | 6       | role × stack bundles with a reason per item, see [loadouts/LOADOUTS.md](loadouts/LOADOUTS.md) |
