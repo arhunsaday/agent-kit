@@ -1,0 +1,15 @@
+{
+  "name": "standup",
+  "version": "0.1.0",
+  "description": "Drafts yesterday / today / blockers from git log and Claude transcripts of the last working day",
+  "author": {
+    "name": "Arhun Saday",
+    "url": "https://arhun.fr"
+  },
+  "license": "MIT",
+  "keywords": [
+    "standup",
+    "git",
+    "report"
+  ]
+}

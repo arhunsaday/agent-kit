@@ -103,6 +103,17 @@
       ]
     },
     {
+      "name": "handoff",
+      "source": "./plugins/handoff",
+      "description": "Writes HANDOFF.md from git state and the session: state, decisions, next steps, for a fresh session or a teammate",
+      "category": "plugin",
+      "tags": [
+        "handoff",
+        "session",
+        "git"
+      ]
+    },
+    {
       "name": "net-watch",
       "source": "./plugins/net-watch",
       "description": "Lists the domains contacted in the session (WebFetch URLs; curl, wget, npm, pip and git hosts in Bash) with allow and deny per domain kept in .claude/net-watch.json; denied domains are blocked on the next call",
@@ -169,6 +180,28 @@
         "cost",
         "budget",
         "usage"
+      ]
+    },
+    {
+      "name": "standup",
+      "source": "./plugins/standup",
+      "description": "Drafts yesterday / today / blockers from git log and Claude transcripts of the last working day",
+      "category": "plugin",
+      "tags": [
+        "standup",
+        "git",
+        "report"
+      ]
+    },
+    {
+      "name": "test-pulse",
+      "source": "./plugins/test-pulse",
+      "description": "Last test result, duration and change since the previous run in the status line, recorded by hooks on Bash test commands",
+      "category": "plugin",
+      "tags": [
+        "tests",
+        "statusline",
+        "hooks"
       ]
     },
     {

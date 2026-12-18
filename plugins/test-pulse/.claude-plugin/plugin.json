@@ -1,0 +1,15 @@
+{
+  "name": "test-pulse",
+  "version": "0.1.0",
+  "description": "Last test result, duration and change since the previous run in the status line, recorded by hooks on Bash test commands",
+  "author": {
+    "name": "Arhun Saday",
+    "url": "https://arhun.fr"
+  },
+  "license": "MIT",
+  "keywords": [
+    "tests",
+    "statusline",
+    "hooks"
+  ]
+}

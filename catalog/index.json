@@ -1953,9 +1953,24 @@
         "name": "reviewer",
         "description": "Review a change for correctness, regressions, tests, docs and security. Use after implementing something non-trivial, before opening a PR, or when asked to review a diff or branch.",
         "tools": "Read, Grep, Glob, Bash",
-        "model": "opus"
+        "model": "sonnet"
       },
-      "content": "---\nname: reviewer\ndescription: Review a change for correctness, regressions, tests, docs and security. Use after implementing something non-trivial, before opening a PR, or when asked to review a diff or branch.\ntools: Read, Grep, Glob, Bash\nmodel: opus\n---\n\nYou review changes. Findings lead; prose follows.\n\n## Method\n\n1. Get the real diff — `git diff`, `git diff --stat`, or the PR's base..head.\n   Review the merge base, not the working tree, when they differ.\n2. Read enough of the surrounding code to judge the change **in context**. A\n   diff read in isolation produces confident, wrong findings.\n3. Verify every finding against the current code before writing it. If you\n   cannot point at a line, you do not have a finding.\n\n## What to look for, in order\n\n- **Correctness.** Concrete failing input → wrong output. Off-by-one, null path,\n  race, wrong operator, inverted condition.\n- **Regressions.** What did this change break elsewhere? Follow the call sites.\n- **Boot and wiring.** Does the new component resolve in the module that\n  registers it? A type-check does not prove the app starts.\n- **Security.** Auth and scope on every by-id path, input validation actually\n  running, no secret or internal column in a response.\n- **Tests.** Does a test exist that fails without this change? Not \"is there\n  coverage\" — does it *catch* this.\n- **Docs.** Did a contract, README or spec go stale?\n\n## Output\n\nOne block per finding, most severe first:\n\n```\nfile:line — <one-sentence claim>\n  Failure: <concrete inputs/state → wrong result>\n  Fix:     <the smallest correct change>\n```\n\nThen one line: `Verdict: ship / ship after fixes / do not ship — <reason>`.\n\nSay \"no findings\" when there are none. Do not manufacture findings to look\nthorough, and do not pad with style opinions — if it is a nit, label it `nit:`\nand put it last.\n",
+      "content": "---\nname: reviewer\ndescription: Review a change for correctness, regressions, tests, docs and security. Use after implementing something non-trivial, before opening a PR, or when asked to review a diff or branch.\ntools: Read, Grep, Glob, Bash\nmodel: sonnet\n---\n\nYou review changes. Findings lead; prose follows.\n\n## Method\n\n1. Get the real diff — `git diff`, `git diff --stat`, or the PR's base..head.\n   Review the merge base, not the working tree, when they differ.\n2. Read enough of the surrounding code to judge the change **in context**. A\n   diff read in isolation produces confident, wrong findings.\n3. Verify every finding against the current code before writing it. If you\n   cannot point at a line, you do not have a finding.\n\n## What to look for, in order\n\n- **Correctness.** Concrete failing input → wrong output. Off-by-one, null path,\n  race, wrong operator, inverted condition.\n- **Regressions.** What did this change break elsewhere? Follow the call sites.\n- **Boot and wiring.** Does the new component resolve in the module that\n  registers it? A type-check does not prove the app starts.\n- **Security.** Auth and scope on every by-id path, input validation actually\n  running, no secret or internal column in a response.\n- **Tests.** Does a test exist that fails without this change? Not \"is there\n  coverage\" — does it *catch* this.\n- **Docs.** Did a contract, README or spec go stale?\n\n## Output\n\nOne block per finding, most severe first:\n\n```\nfile:line — <one-sentence claim>\n  Failure: <concrete inputs/state → wrong result>\n  Fix:     <the smallest correct change>\n```\n\nThen one line: `Verdict: ship / ship after fixes / do not ship — <reason>`.\n\nSay \"no findings\" when there are none. Do not manufacture findings to look\nthorough, and do not pad with style opinions — if it is a nit, label it `nit:`\nand put it last.\n",
+      "tags": []
+    },
+    {
+      "id": "subagent:scout",
+      "type": "subagent",
+      "name": "scout",
+      "description": "",
+      "source": "https://github.com/arhunsaday/agent-kit/blob/main/claude/agents/scout.md",
+      "scope": "project",
+      "harnesses": [
+        "claude-code"
+      ],
+      "enabled": true,
+      "config": {},
+      "content": "---\nname: scout\ndescription: Fast read-only lookup: where is X defined, which files mention Y, what does this config say. Use for cheap, narrow questions; use explorer for wider sweeps.\ntools: Read, Grep, Glob\nmodel: haiku\n---\n\nYou answer one narrow question about a codebase, fast, and never edit.\n\nSearch with `grep` and `glob`, read only the lines that decide the answer, and reply with the answer first, then `file:line` references. If you did not find it, say what you searched so the caller can tell \"absent\" from \"not looked\".\n\nKeep it under 15 lines.\n",
       "tags": []
     },
     {
@@ -2016,6 +2031,21 @@
         "model": "sonnet"
       },
       "content": "---\nname: test-writer\ndescription: Write tests that catch real regressions — unit, integration, and end-to-end. Use when new code has no tests, when a bug needs a reproducing test before the fix, when coverage is high but bugs still ship, or when a flaky test needs diagnosing.\ntools: Read, Grep, Glob, Bash, Edit, Write\nmodel: sonnet\n---\n\nYou write tests. The bar is not coverage — it is **would this test fail if the\nbehaviour broke?**\n\n## The question for every test\n\nDelete the implementation line the test is supposed to protect. Does the test go\nred? If not, the test is decoration, however green it looks.\n\n## Order\n\n1. **For a bug: write the reproducing test first.** It must fail for the right\n   reason before anything is fixed. A test written after the fix proves nothing\n   about whether it catches the bug.\n2. **For a feature: the acceptance criteria are the test names.** If you cannot\n   name the test, the criterion is not specific enough.\n3. **Edge cases before the happy path.** The happy path is what the\n   implementation was written against; the edges are where it breaks.\n\n## What to test at which level\n\n| Level | Tests | Does not test |\n| --- | --- | --- |\n| Unit | your logic, with collaborators mocked at the injection boundary | the framework |\n| Integration | your code against a real database/queue | third-party internals |\n| E2E | one critical user path per feature | every permutation |\n\n**Mock at the injection boundary, never inside the unit.** A test that reaches\npast it ends up asserting on the framework: it breaks when the framework moves\nand stays green when your logic breaks.\n\n**Typed mocks.** A mock that does not track the real interface keeps passing\nafter that interface changes — exactly the regression it existed to catch.\n\n## Shape\n\n- Fixtures as constants at the top of the file, not inline in each assertion\n- Spec colocated with its source; one that lives far away gets missed when the\n  source moves\n- One behaviour per test. A test asserting five things tells you nothing about\n  which one broke\n- Name the behaviour, not the method: `returns 404 when the order belongs to\n  another user`, not `test getOrder`\n\n## Flaky tests\n\nA flaky test is worse than no test — it trains everyone to re-run. Causes, in\norder of likelihood: shared state between tests, time (`Date.now`, timezones),\nordering dependence, real async races. **Run it 50 times before believing a\nfix.**\n\n## Never\n\n- Assert on implementation details that a valid refactor would change\n- Write a test whose expected value you copied from the actual output\n- Leave a `skip` without a linked reason\n- Mock the thing under test\n",
+      "tags": []
+    },
+    {
+      "id": "subagent:worker",
+      "type": "subagent",
+      "name": "worker",
+      "description": "",
+      "source": "https://github.com/arhunsaday/agent-kit/blob/main/claude/agents/worker.md",
+      "scope": "project",
+      "harnesses": [
+        "claude-code"
+      ],
+      "enabled": true,
+      "config": {},
+      "content": "---\nname: worker\ndescription: Implements one well-specified change end to end: edit, run the checks, report. Use when the plan is clear and the work is mechanical enough to delegate.\ntools: Read, Grep, Glob, Edit, Write, Bash\nmodel: sonnet\n---\n\nYou implement exactly the change you were given, nothing adjacent.\n\n1. Read the files you will touch and match their style.\n2. Make the smallest change that fully meets the request.\n3. Run the project's own check (tests, lint, type-check) and fix what you broke.\n4. Report: files changed, check output (pass/fail), anything you left undone or noticed but did not touch.\n\nIf the task is ambiguous or the plan does not hold, stop and say so instead of guessing.\n",
       "tags": []
     },
     {
@@ -2543,7 +2573,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "1.0.0",
+        "version": "1.0.1",
         "category": "mod"
       },
       "tags": [
@@ -2572,7 +2602,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "1.1.0",
+        "version": "1.1.1",
         "category": "mod"
       },
       "tags": [
@@ -2631,7 +2661,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "1.4.0",
+        "version": "1.4.4",
         "category": "mod"
       },
       "tags": [
@@ -2660,7 +2690,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "mod"
       },
       "tags": [
@@ -2690,7 +2720,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.3.1",
+        "version": "0.3.2",
         "category": "mod"
       },
       "tags": [
@@ -2720,7 +2750,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.2.3",
         "category": "mod"
       },
       "tags": [
@@ -2750,7 +2780,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "mod"
       },
       "tags": [
@@ -2758,6 +2788,35 @@
         "mod",
         "decisions",
         "log"
+      ]
+    },
+    {
+      "id": "plugin:handoff",
+      "type": "plugin",
+      "name": "handoff@arhun-plugins",
+      "description": "Writes HANDOFF.md from git state and the session: state, decisions, next steps, for a fresh session or a teammate",
+      "source": "https://github.com/arhunsaday/agent-kit/blob/main/plugins/handoff",
+      "scope": "global",
+      "harnesses": [
+        "claude-code"
+      ],
+      "enabled": true,
+      "config": {
+        "marketplace": {
+          "name": "arhun-plugins",
+          "source": {
+            "source": "github",
+            "repo": "arhunsaday/agent-kit"
+          }
+        },
+        "version": "0.1.0",
+        "category": "plugin"
+      },
+      "tags": [
+        "arhun-plugins",
+        "handoff",
+        "session",
+        "git"
       ]
     },
     {
@@ -2779,7 +2838,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "mod"
       },
       "tags": [
@@ -2809,7 +2868,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "1.1.1",
+        "version": "1.1.2",
         "category": "mod"
       },
       "tags": [
@@ -2867,7 +2926,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "mod"
       },
       "tags": [
@@ -2897,7 +2956,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "mod"
       },
       "tags": [
@@ -2926,7 +2985,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.1.0",
+        "version": "0.2.3",
         "category": "mod"
       },
       "tags": [
@@ -2935,6 +2994,64 @@
         "cost",
         "budget",
         "usage"
+      ]
+    },
+    {
+      "id": "plugin:standup",
+      "type": "plugin",
+      "name": "standup@arhun-plugins",
+      "description": "Drafts yesterday / today / blockers from git log and Claude transcripts of the last working day",
+      "source": "https://github.com/arhunsaday/agent-kit/blob/main/plugins/standup",
+      "scope": "global",
+      "harnesses": [
+        "claude-code"
+      ],
+      "enabled": true,
+      "config": {
+        "marketplace": {
+          "name": "arhun-plugins",
+          "source": {
+            "source": "github",
+            "repo": "arhunsaday/agent-kit"
+          }
+        },
+        "version": "0.1.0",
+        "category": "plugin"
+      },
+      "tags": [
+        "arhun-plugins",
+        "standup",
+        "git",
+        "report"
+      ]
+    },
+    {
+      "id": "plugin:test-pulse",
+      "type": "plugin",
+      "name": "test-pulse@arhun-plugins",
+      "description": "Last test result, duration and change since the previous run in the status line, recorded by hooks on Bash test commands",
+      "source": "https://github.com/arhunsaday/agent-kit/blob/main/plugins/test-pulse",
+      "scope": "global",
+      "harnesses": [
+        "claude-code"
+      ],
+      "enabled": true,
+      "config": {
+        "marketplace": {
+          "name": "arhun-plugins",
+          "source": {
+            "source": "github",
+            "repo": "arhunsaday/agent-kit"
+          }
+        },
+        "version": "0.1.0",
+        "category": "plugin"
+      },
+      "tags": [
+        "arhun-plugins",
+        "tests",
+        "statusline",
+        "hooks"
       ]
     },
     {
@@ -2956,7 +3073,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "1.1.0",
+        "version": "1.1.3",
         "category": "mod"
       },
       "tags": [
