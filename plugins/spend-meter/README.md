@@ -4,10 +4,10 @@ What Claude Code costs, above the prompt, against a session, a daily and a month
 
 ```
 $ Spend · $3.91 session · $0.18 last turn                  ▾
-Session ━━━━━━━━━━━━━━━━━━━━──── 78% of $5.00
-Today   ━━━━━━━━━─────────────── 38% of $8.50 · from the month
-Month   ━━━━━━━━━━━━━━────────── 57% of $180 · $214 projected
-Org     ━━━━━━━━━━━━──────────── 52% organization limit · resets 2027-01-01
+Session ⠁⠉⠋⠛⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿ $3.91  ░  78% of $5.00
+Today   ⠁⠉⠋⠛⠿ $3.20 ░░░░░░░░░░░░░░  38% of $8.50 · from the month
+Month   ⠁⠉⠋⠛⠿⣿⣿⣿⣿ $103 ░░░░░░░░░  57% of $180 · $214 projected
+Org     ⠁⠉⠋⠛⠿⣿⣿⣿⣿⣿⣿● ░░░░░░░░░░░  52% organization limit · resets 2027-01-01
 ```
 
 - **Today and Month add up every session on the machine** (terminal, desktop app, worktrees) that runs the mod, through a ledger they share.
@@ -46,7 +46,7 @@ Only when the host keeps no ledger does the mod estimate, from those tokens and 
 - The session ledger covers subagents' calls the host counts; the "last turn" figure is the main loop's turn only.
 - The 100% question holds a prompt in the band; a prompt a plugin or a command submits is not held, and a turn already running is not stopped.
 - Days are local calendar days.
-- The band is drawn with the host's own text on the terminal, and with the host's SVG track on the desktop.
+- Each budget is a track drawn as plan-progress draws its bars: a pill rail, a dotted fill that warms towards the head, and a knob in the level colour (green, amber past 80%, red past 100%) carrying what was spent. The terminal paints it in Raster cells, tinted for the `/config` theme; the desktop draws it as an SVG.
 
 ## Commands and options
 
