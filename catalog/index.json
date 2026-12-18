@@ -2938,6 +2938,36 @@
       ]
     },
     {
+      "id": "plugin:subagent-guard",
+      "type": "plugin",
+      "name": "subagent-guard@arhun-plugins",
+      "description": "Keeps sub-agents from multiplying the bill: refuses a spawn past a number running at once, and asks before one starts on Opus or Fable (or moves it to Sonnet)",
+      "source": "https://github.com/arhunsaday/agent-kit/blob/main/plugins/subagent-guard",
+      "scope": "global",
+      "harnesses": [
+        "claude-code"
+      ],
+      "enabled": true,
+      "config": {
+        "marketplace": {
+          "name": "arhun-plugins",
+          "source": {
+            "source": "github",
+            "repo": "arhunsaday/agent-kit"
+          }
+        },
+        "version": "0.1.0",
+        "category": "mod"
+      },
+      "tags": [
+        "arhun-plugins",
+        "mod",
+        "cost",
+        "subagents",
+        "budget"
+      ]
+    },
+    {
       "id": "plugin:where-am-i",
       "type": "plugin",
       "name": "where-am-i@arhun-plugins",

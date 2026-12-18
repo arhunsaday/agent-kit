@@ -1,0 +1,36 @@
+{
+  "name": "subagent-guard",
+  "version": "0.1.0",
+  "description": "Keeps sub-agents from multiplying the bill: refuses a spawn past a number running at once, and asks before one starts on Opus or Fable (or moves it to Sonnet).",
+  "author": {
+    "name": "Arhun Saday",
+    "url": "https://arhun.fr"
+  },
+  "license": "MIT",
+  "keywords": [
+    "mod",
+    "cost",
+    "subagents",
+    "budget"
+  ],
+  "userConfig": {
+    "maxParallel": {
+      "type": "number",
+      "title": "Sub-agents at once",
+      "description": "A spawn past this many running sub-agents is refused, with a reason Claude reads. 0 turns the limit off.",
+      "default": 3,
+      "min": 0
+    },
+    "onOpus": {
+      "type": "string",
+      "title": "A sub-agent on Opus or Fable",
+      "description": "ask: the question dialog first; sonnet: it runs on Sonnet; allow: it runs as asked.",
+      "default": "ask",
+      "options": [
+        "ask",
+        "sonnet",
+        "allow"
+      ]
+    }
+  }
+}
