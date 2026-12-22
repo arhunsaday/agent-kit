@@ -1,7 +1,7 @@
 {
   "name": "spend-meter",
-  "version": "0.3.2",
-  "description": "Session, daily and monthly Claude Code spend above the prompt, shared across sessions: budgets that warn or hold the next prompt, a month-end projection, the organization spend limit, costly-turn alerts, a switch to Sonnet near the limit and a CSV export.",
+  "version": "0.4.0",
+  "description": "Session, daily and monthly Claude Code spend above the prompt, shared across sessions: budgets that warn or hold the next prompt, a month-end projection, the organization spend limit, what the next message costs on a cold cache, costly-turn alerts, a switch to Sonnet near the limit and a CSV export.",
   "author": {
     "name": "Arhun Saday",
     "url": "https://arhun.fr"
@@ -20,7 +20,7 @@
       "type": "number",
       "title": "Session budget (US dollars)",
       "description": "The budget the bar fills toward. 0 turns the budget off (the cost still shows). /spend-meter-budget changes it for later sessions too.",
-      "default": 5,
+      "default": 6,
       "min": 0
     },
     "dayBudgetUsd": {
@@ -34,14 +34,14 @@
       "type": "number",
       "title": "Monthly budget (US dollars)",
       "description": "Across every session on this machine that runs the mod, reset on the 1st. 0 turns it off. /spend-meter-budget month changes it.",
-      "default": 0,
+      "default": 180,
       "min": 0
     },
     "onLimit": {
       "type": "string",
       "title": "At a spent budget",
       "description": "block holds the next prompt until you answer; warn shows a toast only. /spend-meter-mode changes it.",
-      "default": "block",
+      "default": "warn",
       "options": [
         "block",
         "warn"
@@ -71,8 +71,8 @@
     },
     "prices": {
       "type": "string",
-      "title": "Fallback prices (JSON)",
-      "description": "Only used when the host reports no session cost. {\"model-id\": {\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0}} in US dollars per million tokens. Empty by default: fill in from your provider's price page.",
+      "title": "Prices (JSON)",
+      "description": "Overrides the built-in list prices for a model: {\"model-id\": {\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"cacheWrite1h\":0}} in US dollars per million tokens. Used for the cold-cache estimate, and for the session cost only when the host reports none.",
       "default": ""
     }
   }

@@ -1,10 +1,11 @@
 // spend-meter: what Claude Code costs, above the prompt, against a session, a daily and a monthly budget.
 //
-// The session cost is the host's own ledger (`$.session.usage().cost.usd`, what /cost totals), so no price table is
-// needed. Only when the host keeps no ledger does the mod fall back to token counts times the `prices` option.
+// The session cost is the host's own ledger (`$.session.usage().cost.usd`, what /cost totals). Only when the host
+// keeps no ledger does the mod fall back to token counts times the list prices (prices.ts).
 // Each session adds what it spends to a ledger every session on the machine shares (ledger.ts), which gives today
-// and this month. 80% of a budget: a toast. 100%: the next prompt is held until the person cancels it or continues,
-// or, with `onLimit: warn`, only a toast. The API's own `spend_limit`, when it reports one, is shown beside them.
+// and this month. 80% of a budget: a toast. 100%: a toast, or, with `onLimit: block`, the next prompt is held until
+// the person cancels it or continues. The API's own `spend_limit`, when it reports one, is shown beside them.
+// When the prompt cache may have gone cold, the header shows what the next message pays to write the context again.
 
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
@@ -12,22 +13,22 @@ import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
 import type { HeldPrompt, ModelTokens, PlanLimit, Scope } from '../types'
 import { byDay, byProject, cleanRecord, dailyAllowance, dayOf, daySum, monthOf, monthSum, prevMonth, projection, recordKey, toCsv, withSpend, type MonthRecord } from './ledger'
 import { cleanBudget, crossed, fmtTokens, fmtUsd, fraction, parseUsd } from './money'
-import { estimate, parsePrices, type Price } from './prices'
+import { cacheWriteUsd, estimate, LIST_PRICES, parsePrices, type Price } from './prices'
 import { band, tightest, type Row } from './view'
 
 export { fmtUsd, fmtTokens, fraction, levelOf, crossed, cleanBudget, parseUsd } from './money'
 export { trackCells, trackSvg } from './track'
-export { parsePrices, estimate } from './prices'
+export { parsePrices, estimate, cacheWriteUsd, LIST_PRICES } from './prices'
 export { dayOf, dailyAllowance, projection, workdays, toCsv, withSpend, cleanRecord } from './ledger'
 
 const spentAtom = atom({ plugin: 'spend-meter', key: 'spentUsd' } as const, null as number | null)
 const turnAtom = atom({ plugin: 'spend-meter', key: 'turnUsd' } as const, null as number | null)
 const turnsAtom = atom({ plugin: 'spend-meter', key: 'turns' } as const, 0)
 const modelsAtom = atom({ plugin: 'spend-meter', key: 'models' } as const, {} as Record<string, ModelTokens>)
-const budgetAtom = atom({ plugin: 'spend-meter', key: 'budgetUsd' } as const, 5)
+const budgetAtom = atom({ plugin: 'spend-meter', key: 'budgetUsd' } as const, 6)
 const dayBudgetAtom = atom({ plugin: 'spend-meter', key: 'dayBudgetUsd' } as const, 0)
 const dayAutoAtom = atom({ plugin: 'spend-meter', key: 'isDayBudgetAuto' } as const, false)
-const monthBudgetAtom = atom({ plugin: 'spend-meter', key: 'monthBudgetUsd' } as const, 0)
+const monthBudgetAtom = atom({ plugin: 'spend-meter', key: 'monthBudgetUsd' } as const, 180)
 const todayAtom = atom({ plugin: 'spend-meter', key: 'todayUsd' } as const, null as number | null)
 const monthAtom = atom({ plugin: 'spend-meter', key: 'monthUsd' } as const, null as number | null)
 const projectedAtom = atom({ plugin: 'spend-meter', key: 'projectedUsd' } as const, null as number | null)
@@ -36,6 +37,11 @@ const warnedAtom = atom({ plugin: 'spend-meter', key: 'warned' } as const, [] as
 const ackAtom = atom({ plugin: 'spend-meter', key: 'acknowledged' } as const, [] as string[])
 const heldAtom = atom({ plugin: 'spend-meter', key: 'held' } as const, null as HeldPrompt | null)
 const collapsedAtom = atom({ plugin: 'spend-meter', key: 'isCollapsed' } as const, false)
+const coldAtom = atom({ plugin: 'spend-meter', key: 'coldCacheUsd' } as const, null as number | null)
+
+const TTL_5M = 5 * 60_000
+const TTL_1H = 60 * 60_000
+const MAX_TRANSCRIPT_BYTES = 4 * 1024 * 1024 - 1024
 
 const COMMANDS = [
   { name: 'spend-meter', description: 'Cost of this session, today and this month, by day, project and model' },
@@ -52,13 +58,31 @@ const isScope = (s: string): s is Scope => s === 'session' || s === 'day' || s =
 /** The key one budget's toasts and its "continue anyway" are kept under: the day's and the month's start over with the calendar. */
 const scopeKey = (scope: Scope, day: string) => (scope === 'session' ? 'session' : scope === 'day' ? `day:${day}` : `month:${monthOf(day)}`)
 
-async function usageNow($: EngineInterface): Promise<{ usd: number | null; limits: SessionRateLimit[] }> {
+async function usageNow($: EngineInterface): Promise<{ usd: number | null; limits: SessionRateLimit[]; tokens: number | null }> {
   try {
     const u = await $.session.usage()
-    return { usd: typeof u.cost?.usd === 'number' ? u.cost.usd : null, limits: u.rateLimits ?? [] }
+    return { usd: typeof u.cost?.usd === 'number' ? u.cost.usd : null, limits: u.rateLimits ?? [], tokens: typeof u.context?.tokens === 'number' ? u.context.tokens : null }
   } catch {
-    return { usd: null, limits: [] }
+    return { usd: null, limits: [], tokens: null }
   }
+}
+
+/** The TTL a response was cached with, from the transcript's latest usage that says. */
+export function ttlFromTranscript(text: string): number | null {
+  const lines = text.split('\n')
+  for (let i = lines.length - 1, seen = 0; i >= 0 && seen < 400; i--, seen++) {
+    const line = lines[i]
+    if (!line || !line.includes('cache_creation')) continue
+    try {
+      const cc = (JSON.parse(line) as { message?: { usage?: { cache_creation?: Record<string, number> } } }).message?.usage?.cache_creation
+      if (!cc) continue
+      if ((cc['ephemeral_1h_input_tokens'] ?? 0) > 0) return TTL_1H
+      if ((cc['ephemeral_5m_input_tokens'] ?? 0) > 0) return TTL_5M
+    } catch {
+      // a partial line; keep looking
+    }
+  }
+  return null
 }
 
 async function toastOnce($: EngineInterface, key: string, text: string) {
@@ -71,7 +95,7 @@ async function toastOnce($: EngineInterface, key: string, text: string) {
 // again) and how far this process has added to the shared ledger.
 const m = {
   dayConfigured: 0,
-  onLimit: 'block' as 'block' | 'warn',
+  onLimit: 'warn' as 'block' | 'warn',
   switchAt: 80,
   baseline: null as number | null,
   sidSeen: null as string | null,
@@ -79,6 +103,46 @@ const m = {
   // the /config theme: the terminal track paints its own cells, so it needs to know a light background
   isLight: false,
   chain: Promise.resolve() as Promise<void>,
+  prices: {} as Record<string, Price>,
+  // The prompt cache: when the main loop last sent a request (null: not since start, reload, /clear, /compact or a
+  // model switch, so it may be cold), its TTL, the context the next request re-sends, and the host's own figure for
+  // re-caching it (resume, model switch), which wins over the table until the next turn.
+  cacheAt: null as number | null,
+  ttlMs: TTL_1H,
+  contextTokens: null as number | null,
+  hostCacheUsd: null as number | null,
+}
+
+/** What the next message pays to write the context to the cache when the cache may be cold; null while it is warm. */
+async function refreshCold($: EngineInterface) {
+  const now = await $.clock.now()
+  const isCold = m.cacheAt === null || now - m.cacheAt >= m.ttlMs
+  let usd: number | null = null
+  if (isCold) {
+    usd = m.hostCacheUsd
+    if (usd === null && m.contextTokens) usd = cacheWriteUsd(m.prices, await $.session.model().catch(() => ''), m.contextTokens, m.ttlMs === TTL_1H)
+  }
+  if (usd !== (await read($, coldAtom))) await update($, coldAtom, () => usd)
+}
+
+async function setTtl($: EngineInterface, ttlMs: number) {
+  m.ttlMs = ttlMs
+  await $.store.set('cacheTtlMs', ttlMs)
+}
+
+async function learnTtl($: EngineInterface, transcriptPath: string | undefined) {
+  if (!transcriptPath) return
+  try {
+    if ((await $.fs.stat(transcriptPath)).size > MAX_TRANSCRIPT_BYTES) return
+    const text = await $.fs.read(transcriptPath)
+    const ttl = ttlFromTranscript(typeof text === 'string' ? text : '')
+    if (ttl !== null && ttl !== m.ttlMs) {
+      await setTtl($, ttl)
+      await refreshCold($)
+    }
+  } catch {
+    // unreadable: the stored TTL stands
+  }
 }
 
 /** Every budget with its figures, the session's first. */
@@ -216,7 +280,8 @@ async function spentBudgets($: EngineInterface): Promise<{ scope: Scope; spent: 
 }
 
 export const register: Register = (on, options) => {
-  const prices: Record<string, Price> = parsePrices(options.prices)
+  const prices: Record<string, Price> = { ...LIST_PRICES, ...parsePrices(options.prices) }
+  m.prices = prices
   const decisions = new Map<string, 'cancel' | 'proceed'>()
   let turnBase: number | null = null
   let fallbackTotal = 0
@@ -228,32 +293,75 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     for (const c of COMMANDS) await $.command.register(c)
-    const [session, day, month, mode] = await Promise.all([$.store.get('budgetUsd'), $.store.get('dayBudgetUsd'), $.store.get('monthBudgetUsd'), $.store.get('onLimit')])
-    await update($, budgetAtom, () => cleanBudget(session ?? options.budgetUsd, 5))
-    await update($, monthBudgetAtom, () => cleanBudget(month ?? options.monthBudgetUsd, 0))
+    const [session, day, month, mode, ttl] = await Promise.all([$.store.get('budgetUsd'), $.store.get('dayBudgetUsd'), $.store.get('monthBudgetUsd'), $.store.get('onLimit'), $.store.get('cacheTtlMs')])
+    await update($, budgetAtom, () => cleanBudget(session ?? options.budgetUsd, 6))
+    await update($, monthBudgetAtom, () => cleanBudget(month ?? options.monthBudgetUsd, 180))
     m.dayConfigured = cleanBudget(day ?? options.dayBudgetUsd, 0)
-    m.onLimit = (mode ?? options.onLimit) === 'warn' ? 'warn' : 'block'
+    m.ttlMs = ttl === TTL_5M ? TTL_5M : TTL_1H
+    m.cacheAt = null
+    m.hostCacheUsd = null
+    m.onLimit = (mode ?? options.onLimit) === 'block' ? 'block' : 'warn'
     if ((await $.store.get('isCollapsed')) === true) await update($, collapsedAtom, () => true)
     const theme = (await $.config.list().catch(() => [])).find(row => row.key === 'theme')
     m.isLight = /light/i.test(String(theme?.value ?? ''))
     m.project = (await $.session.root().catch(() => '')).split('/').filter(Boolean).pop() ?? ''
     m.sidSeen = await $.session.id().catch(() => null)
-    const { usd, limits } = await usageNow($)
+    const { usd, limits, tokens } = await usageNow($)
     m.baseline = usd ?? 0
+    m.contextTokens = tokens
     if (usd !== null) await update($, spentAtom, () => usd)
     await setPlan($, limits)
     // Records older than last month are not read again.
     const keep = prevMonth(monthOf(dayOf(await $.clock.now())))
     for (const k of await $.store.keys()) if (k.startsWith('month:') && k.slice(6) < keep) await $.store.delete(k).catch(() => undefined)
     await refresh($).catch(() => undefined)
+    await refreshCold($).catch(() => undefined)
+    // The cache goes cold while nothing happens, so the estimate has to appear without an event.
+    $.clock.every(15_000, () => void refreshCold($).catch(() => undefined))
     return next(e)
   })
+
+  // A resume says how long ago the last response was, and the host prices re-caching it; /clear and /compact start
+  // a new prefix, so nothing is cached for it yet.
+  on('classic.SessionStart', async ($, e, next) => {
+    if (e.source === 'resume' || e.source === 'fork') {
+      const now = await $.clock.now()
+      m.cacheAt = e.prompt_cache_likely_expired || typeof e.seconds_since_last_response !== 'number' ? null : now - e.seconds_since_last_response * 1000
+      if (typeof e.context_tokens === 'number' && e.context_tokens > 0) m.contextTokens = e.context_tokens
+      m.hostCacheUsd = typeof e.estimated_cache_write_usd === 'number' ? e.estimated_cache_write_usd : null
+    } else if (e.source === 'clear' || e.source === 'compact') {
+      m.cacheAt = null
+      m.hostCacheUsd = null
+    }
+    await refreshCold($).catch(() => undefined)
+    void learnTtl($, e.transcript_path)
+    return next(e)
+  }).catch((_$, e, next) => next(e))
+
+  // A switch forfeits the cache; the host says the TTL and what re-caching costs on the new model.
+  on('classic.PostModelSwitch', async ($, e, next) => {
+    await setTtl($, e.cache_ttl === '5m' ? TTL_5M : TTL_1H).catch(() => undefined)
+    m.cacheAt = null
+    if (e.context_tokens > 0) m.contextTokens = e.context_tokens
+    m.hostCacheUsd = e.estimated_cache_write_usd
+    await refreshCold($).catch(() => undefined)
+    return next(e)
+  }).catch((_$, e, next) => next(e))
+
+  on('classic.Stop', ($, e, next) => {
+    void learnTtl($, e.transcript_path)
+    return next(e)
+  }).catch((_$, e, next) => next(e))
 
   // Live figures: the engine raises this when the ledger grows, a rate-limit window moves or the context fills.
   on('session.measure', async ($, e, next) => {
     if (typeof e.cost?.usd === 'number') await setSpent($, e.cost.usd).catch(() => undefined)
     if (e.changed.includes('rateLimits')) await setPlan($, e.rateLimits).catch(() => undefined)
     const tokens = e.context.tokens
+    if (typeof tokens === 'number' && tokens !== m.contextTokens) {
+      m.contextTokens = tokens
+      await refreshCold($).catch(() => undefined)
+    }
     if (contextAlertTokens > 0 && typeof tokens === 'number' && tokens >= contextAlertTokens) {
       await toastOnce($, 'context', `The context holds ${fmtTokens(tokens)} tokens, re-read on every request: /compact, or a new session for the next task.`)
     }
@@ -261,7 +369,12 @@ export const register: Register = (on, options) => {
   })
 
   on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) turnBase = (await usageNow($)).usd
+    if (e.agentId === undefined) {
+      turnBase = (await usageNow($)).usd
+      m.cacheAt = await $.clock.now()
+      m.hostCacheUsd = null
+      await refreshCold($).catch(() => undefined)
+    }
     return next(e)
   })
 
@@ -306,6 +419,8 @@ export const register: Register = (on, options) => {
     }
     await update($, turnsAtom, n => n + 1)
     turnBase = null
+    m.cacheAt = await $.clock.now()
+    await refreshCold($).catch(() => undefined)
     return next(e)
   })
 
@@ -353,7 +468,7 @@ export const register: Register = (on, options) => {
     ])
     const of = (b: number) => (b > 0 ? ` of ${fmtUsd(b)}` : '')
     const lines = [
-      `Session ${fmtUsd(spentUsd)}${of(budget)} · last turn ${fmtUsd(turn)} · ${turns} turn${turns === 1 ? '' : 's'}`,
+      `Session ${fmtUsd(spentUsd)}${of(budget)}${turn !== null ? ` · last turn ${fmtUsd(turn)}` : ''} · ${turns} turn${turns === 1 ? '' : 's'}`,
       `Today ${fmtUsd(today)}${of(dayBudget)}${isAuto ? ' (from the month)' : ''} · month ${fmtUsd(month)}${of(monthBudget)} · ${fmtUsd(projected)} projected · at a spent budget: ${m.onLimit}`,
     ]
     if (plan) lines.push(`Organization spend limit: ${Math.round(plan.percentUsed)}% used${plan.resetsAt ? ` · resets ${plan.resetsAt.slice(0, 10)}` : ''}`)
@@ -361,7 +476,7 @@ export const register: Register = (on, options) => {
     if (days.length) lines.push(`Last days: ${days.map(([d, usd]) => `${d.slice(5)} ${fmtUsd(usd)}`).join(' · ')}`)
     const projects = byProject(r).slice(0, 5)
     if (projects.length) lines.push(`Projects this month: ${projects.map(([p, usd]) => `${p} ${fmtUsd(usd)}`).join(' · ')}`)
-    lines.push(usedFallback ? 'Cost: estimated from the prices option (the host reported no cost).' : 'Cost: the session ledger, as /cost totals it; an estimate at list prices, not the bill.')
+    lines.push(usedFallback ? 'Cost: estimated at list prices (the host reported no cost).' : 'Cost: the session ledger, as /cost totals it; an estimate at list prices, not the bill.')
     for (const [model, t] of Object.entries(models)) {
       lines.push(`${model}: in ${fmtTokens(t.input)} · out ${fmtTokens(t.output)} · cache read ${fmtTokens(t.cacheRead)} · cache write ${fmtTokens(t.cacheWrite)}${t.estimateUsd !== null ? ` · ~${fmtUsd(t.estimateUsd)}` : ''}`)
     }
@@ -427,15 +542,15 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || e.props.view.agentId !== undefined) return next(e)
-    const [spentUsd, turnUsd, turns, held, isCollapsed, plan, all] = await Promise.all([
-      read($, spentAtom), read($, turnAtom), read($, turnsAtom), read($, heldAtom), read($, collapsedAtom), read($, planAtom), rows($),
+    const [spentUsd, turnUsd, turns, held, isCollapsed, plan, all, coldUsd] = await Promise.all([
+      read($, spentAtom), read($, turnAtom), read($, turnsAtom), read($, heldAtom), read($, collapsedAtom), read($, planAtom), rows($), read($, coldAtom),
     ])
     if (spentUsd === null && !held) return next(e)
     const E = $.ui.resolve(e)
     // Claude Code asks each plugin for its own row and stacks the rows itself, so the band is the whole answer.
     return band(
       E as Parameters<typeof band>[0],
-      { spentUsd, turnUsd, turns, rows: all, plan, held, isCollapsed, isLight: m.isLight },
+      { spentUsd, turnUsd, coldUsd, turns, rows: all, plan, held, isCollapsed, isLight: m.isLight },
       e.props.bodyColumns,
       e.surface !== 'terminal',
       {

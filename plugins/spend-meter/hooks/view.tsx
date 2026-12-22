@@ -40,6 +40,8 @@ export type Row = { scope: Scope; label: string; spentUsd: number | null; budget
 export type Model = {
   spentUsd: number | null
   turnUsd: number | null
+  /** What the next message pays to re-cache the context, while the cache may be cold. */
+  coldUsd: number | null
   turns: number
   rows: Row[]
   plan: PlanLimit | null
@@ -76,7 +78,9 @@ export function band(E: Els, m: Model, width: number, isDesktop: boolean, a: Act
       <Box flexGrow={1} flexShrink={1} minWidth={0}>
         <Text wrap="truncate-end">
           <Text bold>{m.held ? `Budget reached${heldLabel ? ` (${heldLabel})` : ''}` : 'Spend'}</Text>
-          <Text dimColor>{` · ${fmtUsd(m.spentUsd)} session · ${fmtUsd(m.turnUsd)} last turn`}</Text>
+          <Text dimColor>
+            {` · ${fmtUsd(m.spentUsd)} session${m.turnUsd !== null ? ` · ${fmtUsd(m.turnUsd)} last turn` : ''}${m.coldUsd !== null && m.coldUsd >= 0.01 ? ` · next ≥${fmtUsd(m.coldUsd)} (cold cache)` : ''}`}
+          </Text>
           {m.isCollapsed && top ? <Text dimColor>{` · ${top.text}`}</Text> : null}
         </Text>
       </Box>
