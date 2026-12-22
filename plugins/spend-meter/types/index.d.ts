@@ -64,6 +64,10 @@ declare module 'claude-code' {
       isCollapsed: boolean
       /** What the next message pays to write the context to the prompt cache while the cache may be cold; null while it is warm or the price is unknown. */
       coldCacheUsd: number | null
+      /** When the main loop last sent a request; null since start, /clear, /compact or a model switch. Kept here so a reload remembers it. */
+      cacheAt: number | null
+      /** The host's own re-caching figure from a resume or model switch; null after the next turn. */
+      hostCacheUsd: number | null
     }
   }
 }

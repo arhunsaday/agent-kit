@@ -38,6 +38,9 @@ const ackAtom = atom({ plugin: 'spend-meter', key: 'acknowledged' } as const, []
 const heldAtom = atom({ plugin: 'spend-meter', key: 'held' } as const, null as HeldPrompt | null)
 const collapsedAtom = atom({ plugin: 'spend-meter', key: 'isCollapsed' } as const, false)
 const coldAtom = atom({ plugin: 'spend-meter', key: 'coldCacheUsd' } as const, null as number | null)
+// In $.state, not the module, so a reload of the plugin's code does not forget a warm cache.
+const cacheAtAtom = atom({ plugin: 'spend-meter', key: 'cacheAt' } as const, null as number | null)
+const hostCacheAtom = atom({ plugin: 'spend-meter', key: 'hostCacheUsd' } as const, null as number | null)
 
 const TTL_5M = 5 * 60_000
 const TTL_1H = 60 * 60_000
@@ -104,22 +107,23 @@ const m = {
   isLight: false,
   chain: Promise.resolve() as Promise<void>,
   prices: {} as Record<string, Price>,
-  // The prompt cache: when the main loop last sent a request (null: not since start, reload, /clear, /compact or a
-  // model switch, so it may be cold), its TTL, the context the next request re-sends, and the host's own figure for
-  // re-caching it (resume, model switch), which wins over the table until the next turn.
-  cacheAt: null as number | null,
+  // The prompt cache's TTL and the context the next request re-sends.
   ttlMs: TTL_1H,
   contextTokens: null as number | null,
-  hostCacheUsd: null as number | null,
 }
+
+/** When the main loop last sent a request: null since start, /clear, /compact or a model switch, so it may be cold. */
+const setCacheAt = ($: EngineInterface, at: number | null) => update($, cacheAtAtom, () => at)
+/** The host's own figure for re-caching (resume, model switch); it wins over the table until the next turn. */
+const setHostCache = ($: EngineInterface, usd: number | null) => update($, hostCacheAtom, () => usd)
 
 /** What the next message pays to write the context to the cache when the cache may be cold; null while it is warm. */
 async function refreshCold($: EngineInterface) {
-  const now = await $.clock.now()
-  const isCold = m.cacheAt === null || now - m.cacheAt >= m.ttlMs
+  const [now, cacheAt, hostUsd] = await Promise.all([$.clock.now(), read($, cacheAtAtom), read($, hostCacheAtom)])
+  const isCold = cacheAt === null || now - cacheAt >= m.ttlMs
   let usd: number | null = null
   if (isCold) {
-    usd = m.hostCacheUsd
+    usd = hostUsd
     if (usd === null && m.contextTokens) usd = cacheWriteUsd(m.prices, await $.session.model().catch(() => ''), m.contextTokens, m.ttlMs === TTL_1H)
   }
   if (usd !== (await read($, coldAtom))) await update($, coldAtom, () => usd)
@@ -298,8 +302,6 @@ export const register: Register = (on, options) => {
     await update($, monthBudgetAtom, () => cleanBudget(month ?? options.monthBudgetUsd, 180))
     m.dayConfigured = cleanBudget(day ?? options.dayBudgetUsd, 0)
     m.ttlMs = ttl === TTL_5M ? TTL_5M : TTL_1H
-    m.cacheAt = null
-    m.hostCacheUsd = null
     m.onLimit = (mode ?? options.onLimit) === 'block' ? 'block' : 'warn'
     if ((await $.store.get('isCollapsed')) === true) await update($, collapsedAtom, () => true)
     const theme = (await $.config.list().catch(() => [])).find(row => row.key === 'theme')
@@ -326,12 +328,12 @@ export const register: Register = (on, options) => {
   on('classic.SessionStart', async ($, e, next) => {
     if (e.source === 'resume' || e.source === 'fork') {
       const now = await $.clock.now()
-      m.cacheAt = e.prompt_cache_likely_expired || typeof e.seconds_since_last_response !== 'number' ? null : now - e.seconds_since_last_response * 1000
+      await setCacheAt($, e.prompt_cache_likely_expired || typeof e.seconds_since_last_response !== 'number' ? null : now - e.seconds_since_last_response * 1000)
       if (typeof e.context_tokens === 'number' && e.context_tokens > 0) m.contextTokens = e.context_tokens
-      m.hostCacheUsd = typeof e.estimated_cache_write_usd === 'number' ? e.estimated_cache_write_usd : null
+      await setHostCache($, typeof e.estimated_cache_write_usd === 'number' ? e.estimated_cache_write_usd : null)
     } else if (e.source === 'clear' || e.source === 'compact') {
-      m.cacheAt = null
-      m.hostCacheUsd = null
+      await setCacheAt($, null)
+      await setHostCache($, null)
     }
     await refreshCold($).catch(() => undefined)
     void learnTtl($, e.transcript_path)
@@ -341,9 +343,9 @@ export const register: Register = (on, options) => {
   // A switch forfeits the cache; the host says the TTL and what re-caching costs on the new model.
   on('classic.PostModelSwitch', async ($, e, next) => {
     await setTtl($, e.cache_ttl === '5m' ? TTL_5M : TTL_1H).catch(() => undefined)
-    m.cacheAt = null
+    await setCacheAt($, null)
     if (e.context_tokens > 0) m.contextTokens = e.context_tokens
-    m.hostCacheUsd = e.estimated_cache_write_usd
+    await setHostCache($, e.estimated_cache_write_usd)
     await refreshCold($).catch(() => undefined)
     return next(e)
   }).catch((_$, e, next) => next(e))
@@ -371,8 +373,8 @@ export const register: Register = (on, options) => {
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
       turnBase = (await usageNow($)).usd
-      m.cacheAt = await $.clock.now()
-      m.hostCacheUsd = null
+      await setCacheAt($, await $.clock.now())
+      await setHostCache($, null)
       await refreshCold($).catch(() => undefined)
     }
     return next(e)
@@ -419,7 +421,7 @@ export const register: Register = (on, options) => {
     }
     await update($, turnsAtom, n => n + 1)
     turnBase = null
-    m.cacheAt = await $.clock.now()
+    await setCacheAt($, await $.clock.now())
     await refreshCold($).catch(() => undefined)
     return next(e)
   })
