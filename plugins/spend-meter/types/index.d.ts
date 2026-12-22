@@ -62,6 +62,8 @@ declare module 'claude-code' {
       held: HeldPrompt | null
       /** Folded to one line (the chevron, /spend-meter-collapse); mirrored to $.store. */
       isCollapsed: boolean
+      /** What the next message pays to write the context to the prompt cache while the cache may be cold; null while it is warm or the price is unknown. */
+      coldCacheUsd: number | null
     }
   }
 }

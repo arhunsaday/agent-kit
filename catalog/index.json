@@ -2970,7 +2970,7 @@
       "id": "plugin:spend-meter",
       "type": "plugin",
       "name": "spend-meter@arhun-plugins",
-      "description": "Session, daily and monthly Claude Code spend above the prompt, shared across sessions: budgets that warn or hold the next prompt, a month-end projection, the organization spend limit, costly-turn alerts, a switch to Sonnet near the limit and a CSV export.",
+      "description": "Session, daily and monthly Claude Code spend above the prompt, shared across sessions: budgets that warn or hold the next prompt, a month-end projection, the organization spend limit, what the next message costs on a cold cache, costly-turn alerts, a switch to Sonnet near the limit and a CSV export.",
       "source": "https://github.com/arhunsaday/agent-kit/blob/main/plugins/spend-meter",
       "scope": "global",
       "harnesses": [
@@ -2985,7 +2985,7 @@
             "repo": "arhunsaday/agent-kit"
           }
         },
-        "version": "0.3.2",
+        "version": "0.4.0",
         "category": "mod"
       },
       "tags": [
