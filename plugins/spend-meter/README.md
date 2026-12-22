@@ -45,7 +45,7 @@ Each session adds what its ledger grows by to a record of the month in the plugi
 
 - Today and Month count only Claude Code sessions on this machine that run the mod. claude.ai chats, other machines and sessions without the mod are not in them. Your plan's usage page is the reference; Org, when the API reports it, is the closest figure here.
 - The session ledger covers subagents' calls the host counts; the "last turn" figure is the main loop's turn only.
-- The cold-cache figure is a floor: the answer's own tokens come on top. After a reload the mod has not seen the last request, so it shows the figure even if the cache is still warm.
+- The cold-cache figure is a floor: the answer's own tokens come on top.
 - The 100% question holds a prompt in the band; a prompt a plugin or a command submits is not held, and a turn already running is not stopped.
 - Days are local calendar days.
 - Each budget is a track drawn as plan-progress draws its bars: a pill rail, a dotted fill that warms towards the head, and a knob in the level colour (green, amber past 80%, red past 100%) carrying what was spent. The terminal paints it in Raster cells, tinted for the `/config` theme; the desktop draws it as an SVG.

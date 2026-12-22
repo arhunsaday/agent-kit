@@ -284,6 +284,19 @@ describe('the meter', () => {
     await later.unmount()
   })
 
+  test('a reload of the plugin keeps a warm cache warm', async ($, on) => {
+    reset()
+    contextTokens = 500_000
+    await start($, on)
+    await turn($, 0.39)
+    // a reload starts the module over and raises session.start again; $.state stays
+    await $.session.start({ cwd: '/repos/web-app', surface: 'terminal', isInteractive: true })
+    const ui = await band($)
+    expect(await ui.find({ type: 'Text', text: /\$0\.39 last turn/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /cold cache/ })).toBeUndefined()
+    await ui.unmount()
+  })
+
   test("a resume says whether the cache expired, and the host's figure wins over the table", async ($, on) => {
     reset()
     contextTokens = 500_000
